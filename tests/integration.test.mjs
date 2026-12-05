@@ -21,7 +21,8 @@ test("installer writes parseable workflow, config, and raw skill path",async()=>
     copyProject(project);
     const workflowDir=join(tmp,"workflows");
     const skillDir=join(tmp,"agent-skills");
-    const installed=spawnSync(node,[join(project,"install.mjs"),"--workflow-dir",workflowDir,"--skill-dir",skillDir,"--apply"],{encoding:"utf8"});
+    const secondSkillDir=join(tmp,"gemini-skills");
+    const installed=spawnSync(node,[join(project,"install.mjs"),"--workflow-dir",workflowDir,"--skill-dir",skillDir,"--skill-dir",secondSkillDir,"--apply"],{encoding:"utf8"});
     assert.equal(installed.status,0,installed.stderr);
 
     const workflowPath=join(workflowDir,"t3-mrk.ts");
@@ -35,6 +36,7 @@ test("installer writes parseable workflow, config, and raw skill path",async()=>
     const actual=line.slice(marker.length).replace(/\r$/,"");
     assert.equal(process.platform==="win32"?actual.toLowerCase():actual,process.platform==="win32"?project.toLowerCase():project);
     assert.doesNotMatch(skill,/MRK checkout \(absolute path\): "/);
+    assert.equal(readFileSync(join(secondSkillDir,"t3-mrk","SKILL.md"),"utf8"),skill);
 
     const checkPath=join(tmp,"workflow-check.mjs");
     writeFileSync(checkPath,readFileSync(workflowPath,"utf8"));

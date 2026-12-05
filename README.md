@@ -12,9 +12,13 @@ Node 20+ (CLI とテスト)。T3 Code の **Settings → Labs → Workflows** �
     node install.mjs
     node install.mjs --apply
 
-既定で ~/.t3/workflows/t3-mrk.ts に配置。T3CODE_WORKFLOWS または --workflow-dir で変更可能。既存ファイルが異なる場合は停止する。config.json がなければ例から生成し、既存設定は保持する。Antigravityの実際に読み込まれるスキルディレクトリを指定して、任意で司令塔スキルも配置する:
+既定で ~/.t3/workflows/t3-mrk.ts に配置。T3CODE_WORKFLOWS または --workflow-dir で変更可能。既存ファイルが異なる場合は停止する。config.json がなければ例から生成し、既存設定は保持する。T3 は skill 本文を provider 非依存で所有しない。T3 が一覧・on/off・呼び出しを仲介するだけで、実体は provider ごとの探索場所に置く必要がある。OMP/shared と Antigravity/Gemini のユーザー skill として配置するには:
 
-    node install.mjs --skill-dir /absolute/path/to/your/skills --apply
+    node install.mjs --provider-skills --apply
+
+これは ~/.agents/skills/t3-mrk/SKILL.md と ~/.gemini/config/skills/t3-mrk/SKILL.md にコピーする。別の provider や独自場所には --skill-dir を繰り返し指定できる。
+
+    node install.mjs --skill-dir /absolute/path/to/your/skills --skill-dir /another/skills --apply
 
 スキルを自動ロードしない環境では skills/t3-mrk/SKILL.md を司令塔の最初の指示として渡し、MRK_ROOT_PLACEHOLDER をチェックアウトの絶対パスに置き換える。スキルを導入しただけでは自動起動しない。T3 には通常スレッドのユーザー発話を横取りして Workflow に振り分ける system router はなく、SWE 等の親モデルを選ぶだけでは MRK は起動しない。親モデルが skill を読んで判断するか、`/skill:t3-mrk` で明示する。
 
