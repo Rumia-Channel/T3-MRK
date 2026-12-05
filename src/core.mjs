@@ -1,13 +1,13 @@
-export function nonblank(v,max=500){return typeof v==="string"&&v.trim().length>0&&v.length<=max;}
+export function nonblank(v){return typeof v==="string"&&v.trim().length>0;}
 
 export function makePlan(config,req){
   if(!config||config.version!==1||config.enabled!==true)throw Error("MRK disabled or invalid config");
-  if(!req||!["execute","consult","review","docs"].includes(req.mode)||!nonblank(req.project)||!nonblank(req.task,16000)||req.authorized!==true)throw Error("mode, project, task and explicit provider authorization required");
-  if(req.mode!=="consult"&&!nonblank(req.acceptance,8000))throw Error("acceptance required");
+  if(!req||!["execute","consult","review","docs"].includes(req.mode)||!nonblank(req.project)||!nonblank(req.task)||req.authorized!==true)throw Error("mode, project, task and explicit provider authorization required");
+  if(req.mode!=="consult"&&!nonblank(req.acceptance))throw Error("acceptance required");
   if(req.sharedCheckout!==true)throw Error("explicit shared project checkout approval required");
-  if(req.context!==undefined&&(typeof req.context!=="string"||req.context.length>24000))throw Error("invalid context");
+  if(req.context!==undefined&&typeof req.context!=="string")throw Error("invalid context");
   if(req.readOnly!==undefined&&(typeof req.readOnly!=="boolean"||(req.readOnly===true&&req.mode!=="execute")))throw Error("invalid readOnly");
-  if(!Number.isInteger(config.maxAttempts)||config.maxAttempts<1||config.maxAttempts>12||!config.models||!config.routes||!config.advisors||!Array.isArray(config.disabled)||config.disabled.some(x=>!nonblank(x)))throw Error("invalid config");
+  if(!Number.isInteger(config.maxAttempts)||config.maxAttempts<1||!config.models||!config.routes||!config.advisors||!Array.isArray(config.disabled)||config.disabled.some(x=>!nonblank(x)))throw Error("invalid config");
   const route=req.mode==="consult"?[Object.hasOwn(config.advisors,req.profile)?config.advisors[req.profile]:null]:req.mode==="review"?config.routes.review:Object.hasOwn(config.routes,req.route)?config.routes[req.route]:null;
   if(!Array.isArray(route)||!route.length||route.some(x=>!nonblank(x)||!Object.hasOwn(config.models,x)))throw Error("unknown route/profile or role");
   if(req.mode==="review"&&!nonblank(req.implementerFamily))throw Error("implementerFamily required for review");
@@ -28,12 +28,12 @@ export function makePlan(config,req){
   return {stages:stages.slice(0,limit),skipped:skipped.concat(omitted)};
 }
 
-// Output validation is structural, not a size budget: a thorough investigation
-// report is supposed to be long. Caps only catch garbage dumps, never normal reports.
-const SUMMARY_MAX=64000,ITEM_MAX=16000,ITEMS_MAX=100;
-const validLists=(value,keys)=>keys.every(k=>Array.isArray(value[k])&&value[k].length<=ITEMS_MAX&&value[k].every(x=>nonblank(x,ITEM_MAX)));
+// Output validation is structural only: presence, shape and enums. No size
+// budgets -- a thorough report is supposed to be long, and the full result is
+// stored in the run record regardless, so caps only ever caused false blocks.
+const validLists=(value,keys)=>keys.every(k=>Array.isArray(value[k])&&value[k].every(x=>nonblank(x)));
 export function classify(value,req){
-  if(!value||!["complete","retry","blocked"].includes(value.status)||!nonblank(value.summary,SUMMARY_MAX)||!validLists(value,["evidence","remaining","changedFiles"]))return "stop";
+  if(!value||!["complete","retry","blocked"].includes(value.status)||!nonblank(value.summary)||!validLists(value,["evidence","remaining","changedFiles"]))return "stop";
   if(value.status==="blocked")return "stop";
   if(req?.readOnly===true&&value.changedFiles.length)return "stop";
   if(value.status==="complete"&&value.evidence.length&&value.remaining.length===0)return "candidate";
@@ -41,7 +41,7 @@ export function classify(value,req){
 }
 
 export function validAdvice(value){
-  return !!value&&nonblank(value.recommendation,SUMMARY_MAX)&&nonblank(value.rationale,SUMMARY_MAX)&&validLists(value,["risks","nextSteps","uncertainties"]);
+  return !!value&&nonblank(value.recommendation)&&nonblank(value.rationale)&&validLists(value,["risks","nextSteps","uncertainties"]);
 }
 
 export function buildBrief(req,stage,handoff){
