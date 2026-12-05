@@ -11,21 +11,30 @@ export function makePlan(config,req){
   const route=req.mode==="consult"?[Object.hasOwn(config.advisors,req.profile)?config.advisors[req.profile]:null]:req.mode==="review"?config.routes.review:Object.hasOwn(config.routes,req.route)?config.routes[req.route]:null;
   if(!Array.isArray(route)||!route.length||route.some(x=>!nonblank(x)||!Object.hasOwn(config.models,x)))throw Error("unknown route/profile or role");
   if(req.mode==="review"&&!nonblank(req.implementerFamily))throw Error("implementerFamily required for review");
-  const seen=new Set(),stages=[],skipped=[];
-  for(const id of route){
-    if(config.disabled.includes(id)){skipped.push({id,reason:"disabled"});continue;}
+  const resolveTarget=id=>{
     const m=config.models[id];
     if(!m||!nonblank(m.instanceId)||!nonblank(m.model)||!nonblank(m.family)||[m.instanceId,m.model,m.family].some(x=>x.startsWith("REPLACE_")))throw Error("configure exact target for "+id+" or explicitly disable it");
     if(m.options!==undefined&&(!Array.isArray(m.options)||m.options.some(o=>!o||!nonblank(o.id)||(typeof o.value!=="boolean"&&!nonblank(o.value)))))throw Error("invalid model options for "+id);
-    if(req.mode==="review"&&m.family===req.implementerFamily){skipped.push({id,reason:"same lineage"});continue;}
-    const key=JSON.stringify([m.instanceId,m.model,(m.options??[]).map(o=>JSON.stringify([o.id,o.value])).sort()]);
+    return {family:m.family,model:{instanceId:m.instanceId,model:m.model,...(m.options===undefined?{}:{options:m.options})}};
+  };
+  const seen=new Set(),stages=[],skipped=[];
+  for(const id of route){
+    if(config.disabled.includes(id)){skipped.push({id,reason:"disabled"});continue;}
+    const t=resolveTarget(id);
+    if(req.mode==="review"&&t.family===req.implementerFamily){skipped.push({id,reason:"same lineage"});continue;}
+    const key=JSON.stringify([t.model.instanceId,t.model.model,(t.model.options??[]).map(o=>JSON.stringify([o.id,o.value])).sort()]);
     if(seen.has(key)){skipped.push({id,reason:"duplicate target"});continue;}
     seen.add(key);
-    stages.push({id,family:m.family,model:{instanceId:m.instanceId,model:m.model,...(m.options===undefined?{}:{options:m.options})}});
+    stages.push({id,family:t.family,model:t.model});
   }
   const limit=req.mode==="consult"||req.mode==="review"?1:config.maxAttempts;
   const omitted=stages.slice(limit).map(s=>({id:s.id,reason:req.mode==="consult"||req.mode==="review"?"single stage mode":"attempt limit"}));
-  return {stages:stages.slice(0,limit),skipped:skipped.concat(omitted)};
+  let reporter=null;
+  if(config.reporter!==undefined){
+    if(!nonblank(config.reporter)||!Object.hasOwn(config.models,config.reporter))throw Error("unknown reporter role");
+    if(!config.disabled.includes(config.reporter))reporter={id:config.reporter,...resolveTarget(config.reporter)};
+  }
+  return {stages:stages.slice(0,limit),skipped:skipped.concat(omitted),reporter};
 }
 
 // Output validation is structural only: presence, shape and enums. No size
@@ -49,4 +58,8 @@ export function buildBrief(req,stage,handoff){
   const executeRole=req.readOnly===true?"READ-ONLY INVESTIGATOR: inspect actual project files, prior edits, tests, logs and diffs as needed; do not edit, create, delete, commit, push, install dependencies, run formatters or otherwise mutate the checkout. Prefer reading; run only clearly non-mutating inspection commands. Identify concrete findings with file/line or command evidence. Report exact commands and observations; changedFiles must stay empty. Use remaining only for investigation work you could not finish. Complete requires evidence and no remaining acceptance failures.":"IMPLEMENTATION WORKER: inspect actual project files and prior edits, preserve unrelated work, perform only bounded task, run relevant tests. Report exact commands and observations. Use retry only for technical unresolved work; blocked for permission, missing requirements, external limitations or unsafe conditions. Complete requires evidence and no remaining acceptance failures.";
   const role=req.mode==="consult"?"STRATEGIC ADVISOR: advise only. Do not read files, run commands or edit. Challenge assumptions, compare alternatives, state risks and uncertainty. The parent decides.":req.mode==="review"?"INDEPENDENT REVIEWER: read relevant diffs and files; do not edit or run commands. Identify concrete findings and put them in evidence. Use remaining only for review work you could not finish. Complete means the review was performed, not that the implementation passed.":req.mode==="docs"?"DOCUMENTATION WORKER: inspect actual project files, existing documentation and prior edits; preserve unrelated work; write or update only the bounded documentation. Match the project's style, audience, terminology and citation requirements. Do not change implementation code unless the task explicitly requires it. Run relevant documentation checks or inspect rendered output when available. Report exact commands and observations. Use retry only for technical unresolved work; blocked for permission, missing requirements, external limitations or unsafe conditions. Complete requires evidence and no remaining acceptance failures.":executeRole;
   return [common,role,"Assigned logical model tier: "+stage.id,"Assignment data (JSON):",JSON.stringify({task:req.task,acceptance:req.acceptance??null,context:req.context??"",readOnly:req.readOnly===true,previousAttempt:handoff??null})].join("\n\n");
+}
+
+export function buildDigestBrief(status,reason,attempts){
+  return ["You are a T3-MRK DIGEST REPORTER, not the coordinator and not a worker. Do not delegate, start workflows, edit, commit, inspect files or run commands: compress only the reports given here. Never add findings, drop conclusions or invent evidence. Preserve exact file/line citations, command lines, error fragments, versions and numbers verbatim. Do not disclose secrets. Return through the workflow's structured output mechanism with the same shape workers use: summary = a triage-oriented executive brief for the coordinator; evidence = only the decisive citations, deduplicated; remaining = union of unfinished work; changedFiles = union of reported files.","Run outcome: "+status+" ("+reason+")","Worker reports (JSON):",JSON.stringify(attempts)].join("\n\n");
 }

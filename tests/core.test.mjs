@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {makePlan,classify,validAdvice,buildBrief} from "../src/core.mjs";
+import {makePlan,classify,validAdvice,buildBrief,buildDigestBrief} from "../src/core.mjs";
 const c=JSON.parse(readFileSync(new URL("../config.example.json",import.meta.url),"utf8"));
 for(const [id,m] of Object.entries(c.models)){m.instanceId=id==="flash"?"dsh":id==="neon"||id==="hydrogen"?"ag":"omp";m.model=id;}
 const req={mode:"execute",route:"routine",project:"p",task:"fix",acceptance:"test",authorized:true,sharedCheckout:true};
@@ -20,6 +20,10 @@ test("consult single SWE",()=>assert.deepEqual(plan({mode:"consult",profile:"sta
 test("no advisor fallback",()=>assert.equal(plan({mode:"consult",profile:"standard"},{...c,disabled:["swe"]}).stages.length,0));
 test("docs starts Hydrogen",()=>assert.deepEqual(plan({mode:"docs",route:"docs"}).stages.map(s=>s.id),["hydrogen","neon"]));
 test("advanced docs uses Neon",()=>assert.deepEqual(plan({mode:"docs",route:"docs-advanced"}).stages.map(s=>s.id),["neon"]));
+test("reporter resolves swe",()=>assert.equal(plan().reporter.id,"swe"));
+test("unknown reporter rejected",()=>assert.throws(()=>plan({}, {...c,reporter:"missing"})));
+test("disabled reporter skipped",()=>assert.equal(plan({}, {...c,disabled:["swe"]}).reporter,null));
+test("absent reporter stays null",()=>{const cfg={...c};delete cfg.reporter;assert.equal(plan({},cfg).reporter,null);});
 test("docs requires acceptance",()=>assert.throws(()=>plan({mode:"docs",route:"docs",acceptance:undefined})));
 test("docs requires checkout approval",()=>assert.throws(()=>plan({mode:"docs",route:"docs",sharedCheckout:false})));
 test("review different lineage",()=>assert.equal(plan({mode:"review",implementerFamily:"openai"}).stages[0].id,"swe"));
@@ -84,6 +88,12 @@ test("long detailed report stays candidate",()=>assert.equal(classify({...ok,sum
 test("huge report still accepted",()=>assert.equal(classify({...ok,summary:"x".repeat(200000),evidence:["y".repeat(50000)]}),"candidate"));
 test("advisor role injection",()=>assert.match(buildBrief({...req,mode:"consult"},plan().stages[0],null),/STRATEGIC ADVISOR/));
 test("documentation role injection",()=>assert.match(buildBrief({...req,mode:"docs",route:"docs"},plan({mode:"docs",route:"docs"}).stages[0],null),/DOCUMENTATION WORKER/));
+test("digest brief embeds reports and role",()=>{
+  const b=buildDigestBrief("candidate","verify",[{tier:"flash",result:{summary:"s"}}]);
+  assert.match(b,/DIGEST REPORTER/);
+  assert.match(b,/"summary":"s"/);
+  assert.match(b,/candidate/);
+});
 test("read-only investigation role injection",()=>assert.match(buildBrief({...req,readOnly:true},plan({readOnly:true}).stages[0],null),/READ-ONLY INVESTIGATOR/));
 test("implementation role remains default",()=>assert.match(buildBrief(req,plan().stages[0],null),/IMPLEMENTATION WORKER/));
 test("handoff",()=>assert.match(buildBrief(req,plan().stages[0],{summary:"previous"}),/previous/));
