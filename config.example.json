@@ -1,0 +1,64 @@
+{
+  "version": 1,
+  "enabled": true,
+  "maxAttempts": 4,
+  "coordinator": "neon",
+  "disabled": [],
+  "models": {
+    "neon": {
+      "instanceId": "REPLACE_ANTIGRAVITY",
+      "model": "REPLACE_NEON_MODEL_ID",
+      "family": "gemini"
+    },
+    "flash": {
+      "instanceId": "REPLACE_DEEPSEEK_HARNESS",
+      "model": "REPLACE_FLASH_MODEL_ID",
+      "family": "deepseek"
+    },
+    "swe": {
+      "instanceId": "REPLACE_OMP",
+      "model": "REPLACE_SWE_MODEL_ID",
+      "family": "devin"
+    },
+    "sol": {
+      "instanceId": "REPLACE_OMP",
+      "model": "REPLACE_SOL_MODEL_ID",
+      "family": "openai"
+    },
+    "astra": {
+      "instanceId": "REPLACE_OMP",
+      "model": "REPLACE_ASTRA_MODEL_ID",
+      "family": "openai"
+    }
+  },
+  "routes": {
+    "routine": [
+      "flash",
+      "swe",
+      "sol",
+      "astra"
+    ],
+    "complex": [
+      "swe",
+      "sol",
+      "astra"
+    ],
+    "hard": [
+      "sol",
+      "astra"
+    ],
+    "extreme": [
+      "astra"
+    ],
+    "review": [
+      "sol",
+      "swe",
+      "astra",
+      "flash"
+    ]
+  },
+  "advisors": {
+    "standard": "swe",
+    "extreme": "astra"
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "mode": "execute",
+  "route": "routine",
+  "project": "REPLACE_PROJECT_ID",
+  "task": "Fix a bounded bug",
+  "acceptance": "Run the relevant regression test and inspect diff",
+  "context": "Non-secret requirements and constraints",
+  "authorized": false,
+  "sharedCheckout": false
+}

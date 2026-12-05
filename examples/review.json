@@ -1,0 +1,11 @@
+{
+  "mode": "review",
+  "route": "routine",
+  "project": "REPLACE_PROJECT_ID",
+  "task": "Review the implementation",
+  "acceptance": "Report concrete findings",
+  "context": "Non-secret requirements and constraints",
+  "authorized": false,
+  "sharedCheckout": false,
+  "implementerFamily": "openai"
+}

@@ -1,1 +1,60 @@
-# T3-MRK
+# T3-MRK — T3 Code Model Router Kit (v0.1.0)
+
+OMP-MRK の役割分離と段階昇格を T3 Code のネイティブ Workflows に移植する初期実装。Antigravity / Neon を司令塔、DeepSeek Harness (Mistral 経由) / DeepSeek を通常実装、OMP / SWE-2.1 を高度な実装と戦略相談、OMP / Codex (Sol/Astra 等) を高難度の実装と相談に使う。これらは論理的な役割で、実測性能順位ではない。認証・ACP接続は既存のT3環境を使う。APIキーの複製や独自Harnessは不要。
+
+## 導入
+
+Node 20+ (CLI とテスト)。T3 Code の **Settings → Labs → Workflows** を有効にする。サーバーと同じマシンで:
+
+    git clone https://github.com/Rumia-Channel/T3-MRK.git
+    cd T3-MRK
+    npm test
+    node install.mjs
+    node install.mjs --apply
+
+既定で ~/.t3/workflows/t3-mrk.ts に配置。T3CODE_WORKFLOWS または --workflow-dir で変更可能。既存ファイルが異なる場合は停止する。config.json がなければ例から生成し、既存設定は保持する。Antigravityの実際に読み込まれるスキルディレクトリを指定して、任意で司令塔スキルも配置する:
+
+    node install.mjs --skill-dir /absolute/path/to/your/skills --apply
+
+スキルを自動ロードしない環境では skills/t3-mrk/SKILL.md を司令塔の最初の指示として渡し、MRK_ROOT_PLACEHOLDER をチェックアウトの絶対パスに置き換える。スキルを導入しただけでは自動起動しない。
+
+## モデル設定
+
+T3 の orchestrator_capabilities とモデル選択画面で実際の Provider instance ID とモデルIDを確認し、config.json の REPLACE_... を置換する。インスタンスIDはHarness名とは限らない。OMPのSWEとCodexは同じインスタンスでも別モデルを指定できる。利用しない論理モデルは disabled に追加。family はモデル系統を手動で設定し、同一系統の別Providerを独立と誤認しないようにする。候補の model options は必要なら options: [{ "id": "...", "value": "..." }] を追加。ネイティブカタログの利用可能性・認証・実行モデルは実機で確認すること。coordinator は表示用で、ユーザーがAntigravityの親スレッドを選択する。
+
+| Route | Start → escalation |
+|---|---|
+| routine | flash → swe → sol → astra |
+| complex | swe → sol → astra |
+| hard | sol → astra |
+| extreme | astra |
+| review | implementerFamily と異なる先頭1モデル |
+| consult / standard | swe (1回、実装なし) |
+| consult / extreme | astra (1回、実装なし) |
+
+## 実行
+
+examples/request.json をコピーして実プロジェクトIDまたは絶対パス、具体的なタスクと完了条件を指定する。authorized は対象Providerへのデータ送信にユーザーが同意した場合のみ true、sharedCheckout は実装対象のプロジェクトルート共有に同意した場合のみ true。例では両方 false。秘密情報は入力しない。設定と要求はT3のWorkflow記録に保存される。
+
+    node bin/mrk.mjs plan request.json
+    node bin/mrk.mjs run request.json unique-task-key
+    t3 workflow show <run-id> --json
+
+run は開始結果を返すだけ。Workflowsページで子スレッドと結果を確認。CLIが PATH にない場合は T3_BIN に実行可能ファイルを指定するか、node bin/mrk.mjs input request.json の出力を t3 workflow start t3-mrk --input のJSONとして渡し、--key を付ける。Windowsの .cmd ラッパーを Node の shell:false で直接実行できない場合は後者を使用。config.json を別ファイルにするには MRK_CONFIG を指定。consult/review の例も同梱。独立レビューは実装者の family を明示する。司令塔は結果を自分で検証する。
+
+## 制御と限界
+
+- T3 の agent.try / typed returns を利用。ワーカーごとに fresh agent thread を生成し、役割・完了条件・前段の構造化結果を brief に注入する。T3自体の出力修正や内部再試行はあり得る。失敗・キャンセル・不明な結果から自動で次のモデルへ移らない。
+- complete + 非空の証拠 + 未解決なしは candidate。retry、証拠不足、未解決ありは有限の次段。blocked / native failure は停止。実際の証拠の真正性は検証しない。
+- 相談は単一モデル。レビューは別系統を1つ選ぶ。編集禁止・再委譲禁止はプロンプト方針であり、ACPのツール権限やサンドボックスを変更しない。モデルに実行権限を与えないことが必要なケースでは使わない。
+- 全実装は指定T3プロジェクトの root checkout を共有。親が別worktreeの場合は一致しない。workflow concurrency=1 は同じWorkflowの実行同士だけを直列化する。他のエージェントや外部編集は排他されない。実装失敗時の自動rollbackなし。
+- Workflowはスレッドから独立したrunであり、親への自動通知・結果の自動注入は未実装。司令塔はCLIで結果を読む。モデル選択の実測、料金/クォータ、接続状態、T3実機統合は未検証。実機で小さな非機密タスクから確認する。
+- 更新時は実行中のWorkflowがないことを確認し、既存定義をバックアップしてから置換。Workflowのbodyを変更する場合はversionを上げ、未完了runに必要な旧versionを維持する。
+
+## Upstream contract
+
+T3 Code source checked at 4f94f6b3cd51058c481602fe3afa24bfccc1b583:
+[Workflows](https://github.com/pingdotgg/t3code/blob/4f94f6b3cd51058c481602fe3afa24bfccc1b583/docs/user/workflows.md),
+[workflow skill](https://github.com/pingdotgg/t3code/blob/4f94f6b3cd51058c481602fe3afa24bfccc1b583/skills/t3-workflows/SKILL.md),
+[agent API](https://github.com/pingdotgg/t3code/blob/4f94f6b3cd51058c481602fe3afa24bfccc1b583/apps/server/src/workflows/workflowAgent.ts).
+T3内の delegate_task の wait は最大45秒で、タイムアウトしても子は継続する。外部クライアントから同じ親スレッドとして呼ぶこともできないため、初版は専用MCPではなく耐久Workflowを採用した。

@@ -1,0 +1,4 @@
+config.json
+request.json
+*.local.json
+node_modules/
