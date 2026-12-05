@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {makePlan,classify,buildBrief} from "../src/core.mjs";
+import {makePlan,classify,validAdvice,buildBrief} from "../src/core.mjs";
 const c=JSON.parse(readFileSync(new URL("../config.example.json",import.meta.url),"utf8"));
 for(const [id,m] of Object.entries(c.models)){m.instanceId=id==="flash"?"dsh":id==="neon"?"ag":"omp";m.model=id;}
 const req={mode:"execute",route:"routine",project:"p",task:"fix",acceptance:"test",authorized:true,sharedCheckout:true};
@@ -11,6 +11,7 @@ test("complex starts SWE",()=>assert.equal(plan({route:"complex"}).stages[0].id,
 test("hard starts Sol",()=>assert.equal(plan({route:"hard"}).stages[0].id,"sol"));
 test("max attempts",()=>assert.equal(plan({}, {...c,maxAttempts:1}).stages.length,1));
 test("disabled skips stage",()=>assert.equal(plan({}, {...c,disabled:["flash"]}).stages[0].id,"swe"));
+test("blank disabled model rejected",()=>assert.throws(()=>plan({}, {...c,disabled:[" "]})));
 test("requires authorization",()=>assert.throws(()=>plan({authorized:false})));
 test("requires checkout approval",()=>assert.throws(()=>plan({sharedCheckout:false})));
 test("unconfigured target stops",()=>assert.throws(()=>plan({}, {...c,models:{...c.models,flash:{...c.models.flash,model:"REPLACE_FLASH"}}})));
@@ -19,6 +20,51 @@ test("consult single SWE",()=>assert.deepEqual(plan({mode:"consult",profile:"sta
 test("no advisor fallback",()=>assert.equal(plan({mode:"consult",profile:"standard"},{...c,disabled:["swe"]}).stages.length,0));
 test("review different lineage",()=>assert.equal(plan({mode:"review",implementerFamily:"openai"}).stages[0].id,"swe"));
 test("review requires lineage",()=>assert.throws(()=>plan({mode:"review"})));
+test("consult requires checkout approval",()=>assert.throws(()=>plan({mode:"consult",profile:"standard",sharedCheckout:false})));
+test("review requires checkout approval",()=>assert.throws(()=>plan({mode:"review",implementerFamily:"openai",sharedCheckout:false})));
+test("numeric model option rejected",()=>assert.throws(()=>plan({}, {...c,models:{...c.models,flash:{...c.models.flash,options:[{id:"depth",value:1}]}}})));
+test("boolean model option accepted",()=>{
+  const cfg={...c,models:{...c.models,flash:{...c.models.flash,options:[{id:"enabled",value:true}]}}};
+  assert.equal(plan({},cfg).stages[0].model.options[0].value,true);
+});
+test("blank string model option rejected",()=>assert.throws(()=>plan({}, {...c,models:{...c.models,flash:{...c.models.flash,options:[{id:"depth",value:" "}]}}})));
+test("duplicate target ignores option order",()=>{
+  const first=[{id:"x",value:"1"},{id:"y",value:true}];
+  const second=[first[1],first[0]];
+  const cfg={...c,models:{
+    ...c.models,
+    swe:{...c.models.swe,options:first},
+    sol:{...c.models.sol,model:"swe",options:second}
+  }};
+  const p=plan({},cfg);
+  assert.deepEqual(p.stages.map(s=>s.id),["flash","swe","astra"]);
+  assert.deepEqual(p.skipped.find(s=>s.id==="sol"),{id:"sol",reason:"duplicate target"});
+});
+test("duplicate target skipped",()=>{
+  const cfg={...c,models:{...c.models,sol:{...c.models.sol,model:"swe"}}};
+  const p=plan({},cfg);
+  assert.deepEqual(p.stages.map(s=>s.id),["flash","swe","astra"]);
+  assert.deepEqual(p.skipped.find(s=>s.id==="sol"),{id:"sol",reason:"duplicate target"});
+});
+test("attempt limit recorded",()=>{
+  const p=plan({}, {...c,maxAttempts:2});
+  assert.deepEqual(p.stages.map(s=>s.id),["flash","swe"]);
+  assert.deepEqual(p.skipped,[{id:"sol",reason:"attempt limit"},{id:"astra",reason:"attempt limit"}]);
+});
+test("review single-stage omission recorded",()=>{
+  const p=plan({mode:"review",implementerFamily:"openai"});
+  assert.deepEqual(p.stages.map(s=>s.id),["swe"]);
+  assert.deepEqual(p.skipped,[
+    {id:"sol",reason:"same lineage"},
+    {id:"astra",reason:"same lineage"},
+    {id:"flash",reason:"single stage mode"}
+  ]);
+});
+test("invalid context rejected",()=>assert.throws(()=>plan({context:1})));
+const advice={recommendation:"use x",rationale:"fits",risks:["risk"],nextSteps:["step"],uncertainties:[]};
+test("valid advice accepted",()=>assert.equal(validAdvice(advice),true));
+test("blank advice field rejected",()=>assert.equal(validAdvice({...advice,risks:[" "]}),false));
+test("missing advice array rejected",()=>assert.equal(validAdvice({recommendation:"x",rationale:"y"}),false));
 const ok={status:"complete",summary:"fixed",evidence:["test passed"],remaining:[],changedFiles:["a"]};
 test("candidate only",()=>assert.equal(classify(ok),"candidate"));
 test("remaining escalates",()=>assert.equal(classify({...ok,remaining:["fix"]}),"escalate"));

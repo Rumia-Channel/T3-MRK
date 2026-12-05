@@ -19,7 +19,7 @@ export default workflow("t3-mrk", {
   const req = payload.request;
   let plan;
   try { plan = makePlan(payload.config, req); }
-  catch(e) { return {status:"blocked",reason:String(e),attempts:[]}; }
+  catch(e) { return {status:"blocked",reason:String(e),thread:null,attempts:[],skipped:[]}; }
   yield* title("MRK: "+req.mode+" "+req.task.slice(0,120));
   const attempts = [];
   let handoff = null;
@@ -31,18 +31,19 @@ export default workflow("t3-mrk", {
     };
     if(req.mode==="consult"){
       const a=yield* agent.try("advisor-"+i,{...common,returns:Advice});
-      if(a.outcome!=="done")return {status:"blocked",reason:a.reason,attempts,skipped:plan.skipped};
-      if(!nonblank(a.value.recommendation,5000)||!nonblank(a.value.rationale,5000))return {status:"blocked",reason:"Invalid advice",attempts,skipped:plan.skipped};
-      return {status:"advice",model:stage.model,thread:a.thread,advice:a.value,skipped:plan.skipped};
+      if(a.outcome!=="done")return {status:"blocked",reason:a.reason,thread:a.thread??null,attempts,skipped:plan.skipped};
+      if(!validAdvice(a.value))return {status:"blocked",reason:"Invalid advice",thread:a.thread??null,attempts,skipped:plan.skipped};
+      return {status:"advice",model:stage.model,thread:a.thread,advice:a.value,attempts,skipped:plan.skipped};
     }
     const a=yield* agent.try("worker-"+i,{...common,returns:Outcome});
     if(a.outcome!=="done")return {status:"blocked",reason:a.reason,thread:a.thread??null,attempts,skipped:plan.skipped};
     const action=classify(a.value);
-    handoff={tier:stage.id,family:stage.family,model:stage.model,thread:a.thread,result:a.value};
-    attempts.push(handoff);
-    if(action==="stop")return {status:"blocked",reason:"Blocked or invalid result; inspect before retry",attempts,skipped:plan.skipped};
-    if(req.mode==="review")return {status:"review_candidate",reason:"Parent must evaluate findings",attempts,skipped:plan.skipped};
-    if(action==="candidate")return {status:"candidate",reason:"Parent must verify actual diff and tests",attempts,skipped:plan.skipped};
+    handoff={tier:stage.id,family:stage.family,result:a.value};
+    attempts.push({...handoff,model:stage.model,thread:a.thread});
+    if(action==="stop")return {status:"blocked",reason:"Blocked or invalid result; inspect before retry",thread:a.thread??null,attempts,skipped:plan.skipped};
+    if(req.mode==="review"&&action==="candidate")return {status:"review_candidate",reason:"Parent must evaluate findings",thread:a.thread,attempts,skipped:plan.skipped};
+    if(req.mode==="review")return {status:"review_incomplete",reason:"Reviewer reported incomplete work or insufficient evidence",thread:a.thread,attempts,skipped:plan.skipped};
+    if(action==="candidate")return {status:"candidate",reason:"Parent must verify actual diff and tests",thread:a.thread,attempts,skipped:plan.skipped};
   }
-  return {status:plan.stages.length?"exhausted":"blocked",reason:plan.stages.length?"Configured stages exhausted":"No eligible target",attempts,skipped:plan.skipped};
+  return {status:plan.stages.length?"exhausted":"blocked",reason:plan.stages.length?"Configured stages exhausted":"No eligible target",thread:attempts.length?attempts[attempts.length-1].thread:null,attempts,skipped:plan.skipped};
 }));

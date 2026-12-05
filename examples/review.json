@@ -1,6 +1,5 @@
 {
   "mode": "review",
-  "route": "routine",
   "project": "REPLACE_PROJECT_ID",
   "task": "Review the implementation",
   "acceptance": "Report concrete findings",

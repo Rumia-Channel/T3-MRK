@@ -5,12 +5,13 @@ import {fileURLToPath} from "node:url";
 const root=dirname(fileURLToPath(import.meta.url));
 const args=process.argv.slice(2);
 const option=k=>{const i=args.indexOf(k);if(i<0)return undefined;if(!args[i+1]||args[i+1].startsWith("--"))throw Error(k+" needs a path");return args[i+1];};
-const dir=resolve(option("--workflow-dir")??process.env.T3CODE_WORKFLOWS??join(homedir(),".t3","workflows"));
+const configuredDir=process.env.T3CODE_WORKFLOWS;
+const dir=resolve(option("--workflow-dir")??(configuredDir?.trim()?configuredDir:undefined)??join(homedir(),".t3","workflows"));
 const skill=option("--skill-dir");
 const apply=args.includes("--apply");
 const read=p=>readFileSync(join(root,p),"utf8");
-const files=new Map([[join(dir,"t3-mrk.ts"),read("src/core.mjs").replace(/^export /gm,"")+"\n"+read("src/workflow.ts")]]);
-if(skill)files.set(join(resolve(skill),"t3-mrk","SKILL.md"),read("skills/t3-mrk/SKILL.md").replace("MRK_ROOT_PLACEHOLDER",JSON.stringify(root)));
+const files=new Map([[join(dir,"t3-mrk.ts"),read("src/core.mjs")+"\n"+read("src/workflow.ts")]]);
+if(skill)files.set(join(resolve(skill),"t3-mrk","SKILL.md"),read("skills/t3-mrk/SKILL.md").replaceAll("MRK_ROOT_PLACEHOLDER",()=>root));
 const config=join(root,"config.json");
 if(!existsSync(config))files.set(config,read("config.example.json"));
 for(const [path,data] of files){
