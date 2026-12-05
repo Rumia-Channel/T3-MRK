@@ -26,6 +26,9 @@ test("review different lineage",()=>assert.equal(plan({mode:"review",implementer
 test("review requires lineage",()=>assert.throws(()=>plan({mode:"review"})));
 test("consult requires checkout approval",()=>assert.throws(()=>plan({mode:"consult",profile:"standard",sharedCheckout:false})));
 test("review requires checkout approval",()=>assert.throws(()=>plan({mode:"review",implementerFamily:"openai",sharedCheckout:false})));
+test("invalid readOnly rejected",()=>assert.throws(()=>plan({readOnly:"yes"})));
+test("readOnly outside execute rejected",()=>assert.throws(()=>plan({mode:"docs",route:"docs",readOnly:true})));
+test("readOnly routine still starts flash",()=>assert.equal(plan({readOnly:true}).stages[0].id,"flash"));
 test("numeric model option rejected",()=>assert.throws(()=>plan({}, {...c,models:{...c.models,flash:{...c.models.flash,options:[{id:"depth",value:1}]}}})));
 test("boolean model option accepted",()=>{
   const cfg={...c,models:{...c.models,flash:{...c.models.flash,options:[{id:"enabled",value:true}]}}};
@@ -76,6 +79,9 @@ test("empty evidence escalates",()=>assert.equal(classify({...ok,evidence:[]}),"
 test("blank evidence stops",()=>assert.equal(classify({...ok,evidence:[" "]}),"stop"));
 test("blocked stops",()=>assert.equal(classify({...ok,status:"blocked"}),"stop"));
 test("invalid stops",()=>assert.equal(classify(null),"stop"));
+test("read-only changed files stop",()=>assert.equal(classify(ok,{...req,readOnly:true}),"stop"));
 test("advisor role injection",()=>assert.match(buildBrief({...req,mode:"consult"},plan().stages[0],null),/STRATEGIC ADVISOR/));
 test("documentation role injection",()=>assert.match(buildBrief({...req,mode:"docs",route:"docs"},plan({mode:"docs",route:"docs"}).stages[0],null),/DOCUMENTATION WORKER/));
+test("read-only investigation role injection",()=>assert.match(buildBrief({...req,readOnly:true},plan({readOnly:true}).stages[0],null),/READ-ONLY INVESTIGATOR/));
+test("implementation role remains default",()=>assert.match(buildBrief(req,plan().stages[0],null),/IMPLEMENTATION WORKER/));
 test("handoff",()=>assert.match(buildBrief(req,plan().stages[0],{summary:"previous"}),/previous/));

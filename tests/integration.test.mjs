@@ -49,7 +49,7 @@ test("installer writes parseable workflow, config, and raw skill path",async()=>
       globalThis.T3={workflow:(name,options,body)=>({name,options,body}),agent:{try:()=>undefined},title:()=>undefined};
       const loaded=await import(pathToFileURL(checkPath).href);
       assert.equal(loaded.default.name,"t3-mrk");
-      assert.equal(loaded.default.options.version,2);
+      assert.equal(loaded.default.options.version,3);
       assert.equal(loaded.default.options.concurrency,1);
     }finally{
       for(const k of keys){
@@ -97,6 +97,15 @@ test("CLI plan validates config and emits selected stages",()=>{
     });
     assert.equal(docsPlanned.status,0,docsPlanned.stderr);
     assert.deepEqual(JSON.parse(docsPlanned.stdout).stages.map(s=>s.id),["hydrogen","neon"]);
+
+    const inspectRequestPath=join(tmp,"inspect-request.json");
+    writeFileSync(inspectRequestPath,JSON.stringify({...request,task:"investigate",readOnly:true}));
+    const inspectPlanned=spawnSync(node,[join(root,"bin","mrk.mjs"),"plan",inspectRequestPath],{
+      encoding:"utf8",
+      env:{...process.env,MRK_CONFIG:configPath}
+    });
+    assert.equal(inspectPlanned.status,0,inspectPlanned.stderr);
+    assert.equal(JSON.parse(inspectPlanned.stdout).stages[0].id,"flash");
   }finally{
     rmSync(tmp,{recursive:true,force:true});
   }

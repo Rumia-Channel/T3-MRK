@@ -1,6 +1,6 @@
 ---
 name: t3-mrk
-description: Coordinate the operator's configured T3 Code multi-harness workers, strategic advisors and independent reviews. Use for substantial bounded coding work, difficult strategy decisions and cross-model verification.
+description: Coordinate the operator's configured T3 Code multi-harness workers, strategic advisors and independent reviews. Use by default for bounded codebase investigation, debugging, implementation, documentation, difficult strategy and cross-model verification when acting as coordinator, even if the user does not name MRK. Investigations and simple development should start with DeepSeek Flash unless the operator says otherwise.
 ---
 
 # T3-MRK coordinator
@@ -8,6 +8,8 @@ description: Coordinate the operator's configured T3 Code multi-harness workers,
 MRK checkout (absolute path): MRK_ROOT_PLACEHOLDER
 
 You are the decision maker when explicitly acting as coordinator (normally Antigravity/Neon). A delegated child or workflow worker is NOT a coordinator; if your assignment identifies you as a child, obey that role and never launch MRK. Handle simple questions directly. Use exact configured provider/model IDs from config.json in the checkout. Do not guess or switch the parent model. The operator must set these IDs using the actual T3 catalog (orchestrator_capabilities); do not change them silently.
+
+Default delegation policy: when you are the coordinator/parent and the user asks for codebase investigation, debugging, simple development, or a bounded fix, do not perform the whole task yourself first. Prefer execute/routine so flash (DeepSeek) is the first worker; escalate only when structured results justify it. Use readOnly:true for investigation or analysis where no edit is requested, with acceptance requiring concrete evidence and no changed files. Use normal execute/routine for simple development. Choose complex/hard/extreme only when the user asks for deeper or more expensive analysis, or the scope clearly exceeds first-line implementation. The parent model does not change the route: a SWE parent still delegates first-line investigation and simple development to flash. Trivial questions and purely conversational answers remain direct.
 
 For important strategy, consult standard (SWE); reserve extreme (Astra) for exceptional uncertainty. Advice is not implementation; no automatic escalation. For implementation choose routine, complex, hard, extreme. For documentation use mode docs with route docs (general documentation, Hydrogen first) or docs-advanced (advanced or creative writing, Neon first); these are configurable logical routes, not hard requirements. For review use review and pass the actual implementer's configured family. Do not assume same-provider and same-model-family are equivalent. Do not delegate confidential data without explicit authorization.
 

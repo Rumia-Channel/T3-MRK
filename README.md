@@ -16,7 +16,7 @@ Node 20+ (CLI とテスト)。T3 Code の **Settings → Labs → Workflows** �
 
     node install.mjs --skill-dir /absolute/path/to/your/skills --apply
 
-スキルを自動ロードしない環境では skills/t3-mrk/SKILL.md を司令塔の最初の指示として渡し、MRK_ROOT_PLACEHOLDER をチェックアウトの絶対パスに置き換える。スキルを導入しただけでは自動起動しない。
+スキルを自動ロードしない環境では skills/t3-mrk/SKILL.md を司令塔の最初の指示として渡し、MRK_ROOT_PLACEHOLDER をチェックアウトの絶対パスに置き換える。スキルを導入しただけでは自動起動しない。T3 には通常スレッドのユーザー発話を横取りして Workflow に振り分ける system router はなく、SWE 等の親モデルを選ぶだけでは MRK は起動しない。親モデルが skill を読んで判断するか、`/skill:t3-mrk` で明示する。
 
 ## モデル設定
 
@@ -36,15 +36,17 @@ T3 の orchestrator_capabilities とモデル選択画面で実際の Provider i
 
 docs 系を含む routes の配列は自由に増減できる。別の文章モデルを使いたい場合は models に論理名を追加し、docs 系routeの先頭または昇格先に指定する。
 
+調査や読み取り専用の分析にも execute/routine を使い、request に `"readOnly": true` を付ける。worker は READ-ONLY INVESTIGATOR になり、flash (DeepSeek) から始まる。changedFiles が報告された結果は候補にせず停止する。簡単な開発も execute/routine を使えば flash から始まる。complex/hard は初段から高価なモデルを使うので、初調査・簡単な開発には選ばない。
+
 ## 実行
 
-examples/request.json (execute) または examples/docs.json (docs) をコピーして実プロジェクトIDまたは絶対パス、具体的なタスクと完了条件を指定する。authorized は対象Providerへのデータ送信にユーザーが同意した場合のみ true、sharedCheckout は対象プロジェクトの root checkout へのアクセスを対象Providerに許可する場合のみ true。execute だけでなく review/consult/docs でも agent は root workspace に接続されるため全modeで必須。例では両方 false。秘密情報は入力しない。設定と要求はT3のWorkflow記録に保存される。
+examples/request.json (execute) または examples/inspect.json (read-only investigation)、examples/docs.json (docs) をコピーして実プロジェクトIDまたは絶対パス、具体的なタスクと完了条件を指定する。authorized は対象Providerへのデータ送信にユーザーが同意した場合のみ true、sharedCheckout は対象プロジェクトの root checkout へのアクセスを対象Providerに許可する場合のみ true。execute だけでなく review/consult/docs でも agent は root workspace に接続されるため全modeで必須。例では両方 false。秘密情報は入力しない。設定と要求はT3のWorkflow記録に保存される。
 
     node bin/mrk.mjs plan request.json
     node bin/mrk.mjs run request.json unique-task-key
     t3 workflow show <run-id> --json
 
-run は開始結果を返すだけ。Workflowsページで子スレッドと結果を確認。CLIが PATH にない場合は T3_BIN に実行可能ファイルを指定するか、node bin/mrk.mjs input request.json の出力を t3 workflow start t3-mrk --input のJSONとして渡し、--key を付ける。Windowsの .cmd ラッパーを Node の shell:false で直接実行できない場合は後者を使用。config.json を別ファイルにするには MRK_CONFIG を指定。consult/review/docs の例も同梱。独立レビューは実装者の family を明示する。司令塔は結果を自分で検証する。
+run は開始結果を返すだけ。Workflowsページで子スレッドと結果を確認。CLIが PATH にない場合は T3_BIN に実行可能ファイルを指定するか、node bin/mrk.mjs input request.json の出力を t3 workflow start t3-mrk --input のJSONとして渡し、--key を付ける。Windowsの .cmd ラッパーを Node の shell:false で直接実行できない場合は後者を使用。config.json を別ファイルにするには MRK_CONFIG を指定。inspect/consult/review/docs の例も同梱。独立レビューは実装者の family を明示する。司令塔は結果を自分で検証する。
 
 ## 制御と限界
 

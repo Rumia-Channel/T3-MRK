@@ -13,7 +13,7 @@ const Advice = Schema.Struct({
   uncertainties: Schema.Array(Schema.String)
 });
 export default workflow("t3-mrk", {
-  version: 2, concurrency: 1, resumeAfter: [],
+  version: 3, concurrency: 1, resumeAfter: [],
   payload: Schema.Struct({config:Schema.Json,request:Schema.Json})
 }, Effect.fn(function* (payload) {
   const req = payload.request;
@@ -37,7 +37,7 @@ export default workflow("t3-mrk", {
     }
     const a=yield* agent.try("worker-"+i,{...common,returns:Outcome});
     if(a.outcome!=="done")return {status:"blocked",reason:a.reason,thread:a.thread??null,attempts,skipped:plan.skipped};
-    const action=classify(a.value);
+    const action=classify(a.value,req);
     handoff={tier:stage.id,family:stage.family,result:a.value};
     attempts.push({...handoff,model:stage.model,thread:a.thread});
     if(action==="stop")return {status:"blocked",reason:"Blocked or invalid result; inspect before retry",thread:a.thread??null,attempts,skipped:plan.skipped};

@@ -1,0 +1,11 @@
+{
+  "mode": "execute",
+  "route": "routine",
+  "project": "REPLACE_PROJECT_ID",
+  "task": "Read-only investigation: inspect the bounded area and report concrete findings. Do not edit files.",
+  "acceptance": "Findings cite file/line or exact command evidence; no project files are changed",
+  "context": "Non-secret scope, symptoms, and constraints",
+  "readOnly": true,
+  "authorized": false,
+  "sharedCheckout": false
+}
