@@ -13,7 +13,7 @@ const Advice = Schema.Struct({
   uncertainties: Schema.Array(Schema.String)
 });
 export default workflow("t3-mrk", {
-  version: 3, concurrency: 1, resumeAfter: [],
+  version: 4, concurrency: 1, resumeAfter: [],
   payload: Schema.Struct({config:Schema.Json,request:Schema.Json})
 }, Effect.fn(function* (payload) {
   const req = payload.request;

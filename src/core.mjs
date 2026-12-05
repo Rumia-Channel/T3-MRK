@@ -28,8 +28,12 @@ export function makePlan(config,req){
   return {stages:stages.slice(0,limit),skipped:skipped.concat(omitted)};
 }
 
+// Output validation is structural, not a size budget: a thorough investigation
+// report is supposed to be long. Caps only catch garbage dumps, never normal reports.
+const SUMMARY_MAX=64000,ITEM_MAX=16000,ITEMS_MAX=100;
+const validLists=(value,keys)=>keys.every(k=>Array.isArray(value[k])&&value[k].length<=ITEMS_MAX&&value[k].every(x=>nonblank(x,ITEM_MAX)));
 export function classify(value,req){
-  if(!value||!["complete","retry","blocked"].includes(value.status)||!nonblank(value.summary,5000)||!["evidence","remaining","changedFiles"].every(k=>Array.isArray(value[k])&&value[k].length<=100&&value[k].every(x=>nonblank(x,2000))))return "stop";
+  if(!value||!["complete","retry","blocked"].includes(value.status)||!nonblank(value.summary,SUMMARY_MAX)||!validLists(value,["evidence","remaining","changedFiles"]))return "stop";
   if(value.status==="blocked")return "stop";
   if(req?.readOnly===true&&value.changedFiles.length)return "stop";
   if(value.status==="complete"&&value.evidence.length&&value.remaining.length===0)return "candidate";
@@ -37,7 +41,7 @@ export function classify(value,req){
 }
 
 export function validAdvice(value){
-  return !!value&&nonblank(value.recommendation,5000)&&nonblank(value.rationale,5000)&&["risks","nextSteps","uncertainties"].every(k=>Array.isArray(value[k])&&value[k].length<=100&&value[k].every(x=>nonblank(x,2000)));
+  return !!value&&nonblank(value.recommendation,SUMMARY_MAX)&&nonblank(value.rationale,SUMMARY_MAX)&&validLists(value,["risks","nextSteps","uncertainties"]);
 }
 
 export function buildBrief(req,stage,handoff){
