@@ -1,6 +1,6 @@
 # T3-MRK — T3 Code Model Router Kit (v0.1.0)
 
-OMP-MRK の役割分離と段階昇格を T3 Code のネイティブ Workflows に移植する初期実装。Antigravity / Neon を司令塔、DeepSeek Harness (Mistral 経由) / DeepSeek を通常実装、OMP / SWE-2.1 を高度な実装と戦略相談、OMP / Codex (Sol/Astra 等) を高難度の実装と相談に使う。これらは論理的な役割で、実測性能順位ではない。認証・ACP接続は既存のT3環境を使う。APIキーの複製や独自Harnessは不要。
+OMP-MRK の役割分離と段階昇格を T3 Code のネイティブ Workflows に移植する初期実装。Antigravity / Neon を司令塔と高度な文章作成、Antigravity / Hydrogen を一般的な文章作成、DeepSeek Harness (Mistral 経由) / DeepSeek を通常実装、OMP / SWE-2.1 を高度な実装と戦略相談、OMP / Codex (Sol/Astra 等) を高難度の実装と相談に使う。これらは論理的な役割で、実測性能順位ではない。認証・ACP接続は既存のT3環境を使う。APIキーの複製や独自Harnessは不要。
 
 ## 導入
 
@@ -22,30 +22,34 @@ Node 20+ (CLI とテスト)。T3 Code の **Settings → Labs → Workflows** �
 
 T3 の orchestrator_capabilities とモデル選択画面で実際の Provider instance ID とモデルIDを確認し、config.json の REPLACE_... を置換する。インスタンスIDはHarness名とは限らない。OMPのSWEとCodexは同じインスタンスでも別モデルを指定できる。利用しない論理モデルは disabled に追加。family はモデル系統を手動で設定し、同一系統の別Providerを独立と誤認しないようにする。候補の model options は必要なら options: [{ "id": "...", "value": "..." }] を追加し、value は非空の string または boolean に限る。ネイティブカタログの利用可能性・認証・実行モデルは実機で確認すること。coordinator は表示用で、ユーザーがAntigravityの親スレッドを選択する。
 
-| Route | Start → escalation |
+| Mode / route | Start → escalation |
 |---|---|
-| routine | flash → swe → sol → astra |
-| complex | swe → sol → astra |
-| hard | sol → astra |
-| extreme | astra |
+| execute / routine | flash → swe → sol → astra |
+| execute / complex | swe → sol → astra |
+| execute / hard | sol → astra |
+| execute / extreme | astra |
+| docs / docs | hydrogen → neon |
+| docs / docs-advanced | neon |
 | review | implementerFamily と異なる先頭1モデル |
 | consult / standard | swe (1回、実装なし) |
 | consult / extreme | astra (1回、実装なし) |
 
+docs 系を含む routes の配列は自由に増減できる。別の文章モデルを使いたい場合は models に論理名を追加し、docs 系routeの先頭または昇格先に指定する。
+
 ## 実行
 
-examples/request.json をコピーして実プロジェクトIDまたは絶対パス、具体的なタスクと完了条件を指定する。authorized は対象Providerへのデータ送信にユーザーが同意した場合のみ true、sharedCheckout は対象プロジェクトの root checkout へのアクセスを対象Providerに許可する場合のみ true。execute だけでなく review/consult でも agent は root workspace に接続されるため全modeで必須。例では両方 false。秘密情報は入力しない。設定と要求はT3のWorkflow記録に保存される。
+examples/request.json (execute) または examples/docs.json (docs) をコピーして実プロジェクトIDまたは絶対パス、具体的なタスクと完了条件を指定する。authorized は対象Providerへのデータ送信にユーザーが同意した場合のみ true、sharedCheckout は対象プロジェクトの root checkout へのアクセスを対象Providerに許可する場合のみ true。execute だけでなく review/consult/docs でも agent は root workspace に接続されるため全modeで必須。例では両方 false。秘密情報は入力しない。設定と要求はT3のWorkflow記録に保存される。
 
     node bin/mrk.mjs plan request.json
     node bin/mrk.mjs run request.json unique-task-key
     t3 workflow show <run-id> --json
 
-run は開始結果を返すだけ。Workflowsページで子スレッドと結果を確認。CLIが PATH にない場合は T3_BIN に実行可能ファイルを指定するか、node bin/mrk.mjs input request.json の出力を t3 workflow start t3-mrk --input のJSONとして渡し、--key を付ける。Windowsの .cmd ラッパーを Node の shell:false で直接実行できない場合は後者を使用。config.json を別ファイルにするには MRK_CONFIG を指定。consult/review の例も同梱。独立レビューは実装者の family を明示する。司令塔は結果を自分で検証する。
+run は開始結果を返すだけ。Workflowsページで子スレッドと結果を確認。CLIが PATH にない場合は T3_BIN に実行可能ファイルを指定するか、node bin/mrk.mjs input request.json の出力を t3 workflow start t3-mrk --input のJSONとして渡し、--key を付ける。Windowsの .cmd ラッパーを Node の shell:false で直接実行できない場合は後者を使用。config.json を別ファイルにするには MRK_CONFIG を指定。consult/review/docs の例も同梱。独立レビューは実装者の family を明示する。司令塔は結果を自分で検証する。
 
 ## 制御と限界
 
 - T3 の agent.try / typed returns を利用。ワーカーごとに fresh agent thread を生成し、役割・完了条件・前段の構造化結果を brief に注入する。T3自体の出力修正や内部再試行はあり得る。失敗・キャンセル・不明な結果から自動で次のモデルへ移らない。
-- execute では complete + 非空の証拠 + 未解決なしを candidate とし、retry、証拠不足、未解決ありは有限の次段へ進む。review は単一モデルで、complete + 非空の証拠 + 未解決なしだけを review_candidate とし、retry・証拠不足・未解決ありは review_incomplete とする。blocked / native failure は停止。実際の証拠の真正性は検証しない。
+- execute/docs では complete + 非空の証拠 + 未解決なしを candidate とし、retry、証拠不足、未解決ありは有限の次段へ進む。review は単一モデルで、complete + 非空の証拠 + 未解決なしだけを review_candidate とし、retry・証拠不足・未解決ありは review_incomplete とする。blocked / native failure は停止。実際の証拠の真正性は検証しない。
 - 相談は単一モデル。レビューは別系統を1つ選ぶ。編集禁止・再委譲禁止はプロンプト方針であり、ACPのツール権限やサンドボックスを変更しない。モデルに実行権限を与えないことが必要なケースでは使わない。
 - 全実装は指定T3プロジェクトの root checkout を共有。親が別worktreeの場合は一致しない。workflow concurrency=1 は同じWorkflowの実行同士だけを直列化する。他のエージェントや外部編集は排他されない。実装失敗時の自動rollbackなし。
 - Workflowはスレッドから独立したrunであり、親への自動通知・結果の自動注入は未実装。司令塔はCLIで結果を読む。モデル選択の実測、料金/クォータ、接続状態、T3実機統合は未検証。実機で小さな非機密タスクから確認する。

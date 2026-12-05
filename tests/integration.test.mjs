@@ -4,7 +4,7 @@ import {spawnSync} from "node:child_process";
 import {cpSync,existsSync,mkdirSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {dirname,join} from "node:path";
-import {fileURLToPath} from "node:url";
+import {fileURLToPath,pathToFileURL} from "node:url";
 
 const root=dirname(dirname(fileURLToPath(import.meta.url)));
 const node=process.execPath;
@@ -14,7 +14,7 @@ function copyProject(dest){
   for(const p of ["src","bin","skills","config.example.json","install.mjs"])cpSync(join(root,p),join(dest,p),{recursive:true});
 }
 
-test("installer writes parseable workflow, config, and raw skill path",()=>{
+test("installer writes parseable workflow, config, and raw skill path",async()=>{
   const tmp=mkdtempSync(join(tmpdir(),"mrk-install-"));
   try{
     const project=join(tmp,"project");
@@ -40,6 +40,23 @@ test("installer writes parseable workflow, config, and raw skill path",()=>{
     writeFileSync(checkPath,readFileSync(workflowPath,"utf8"));
     const checked=spawnSync(node,["--check",checkPath],{encoding:"utf8"});
     assert.equal(checked.status,0,checked.stderr);
+
+    const keys=["T3","Effect","Schema"];
+    const previous=Object.fromEntries(keys.map(k=>[k,globalThis[k]]));
+    try{
+      globalThis.Schema={Struct:x=>x,Literals:x=>x,String:"string",Array:x=>x,Json:"json"};
+      globalThis.Effect={fn:f=>f};
+      globalThis.T3={workflow:(name,options,body)=>({name,options,body}),agent:{try:()=>undefined},title:()=>undefined};
+      const loaded=await import(pathToFileURL(checkPath).href);
+      assert.equal(loaded.default.name,"t3-mrk");
+      assert.equal(loaded.default.options.version,2);
+      assert.equal(loaded.default.options.concurrency,1);
+    }finally{
+      for(const k of keys){
+        if(previous[k]===undefined)delete globalThis[k];
+        else globalThis[k]=previous[k];
+      }
+    }
   }finally{
     rmSync(tmp,{recursive:true,force:true});
   }
@@ -50,7 +67,7 @@ test("CLI plan validates config and emits selected stages",()=>{
   try{
     const config=JSON.parse(readFileSync(join(root,"config.example.json"),"utf8"));
     for(const [id,m] of Object.entries(config.models)){
-      m.instanceId=id==="flash"?"dsh":id==="neon"?"ag":"omp";
+      m.instanceId=id==="flash"?"dsh":id==="neon"||id==="hydrogen"?"ag":"omp";
       m.model=id;
     }
     const configPath=join(tmp,"config.json");
@@ -71,6 +88,15 @@ test("CLI plan validates config and emits selected stages",()=>{
     const plan=JSON.parse(planned.stdout);
     assert.deepEqual(plan.stages.map(s=>s.id),["flash","swe","sol","astra"]);
     assert.deepEqual(plan.skipped,[]);
+
+    const docsRequestPath=join(tmp,"docs-request.json");
+    writeFileSync(docsRequestPath,JSON.stringify({...request,mode:"docs",route:"docs",task:"document"}));
+    const docsPlanned=spawnSync(node,[join(root,"bin","mrk.mjs"),"plan",docsRequestPath],{
+      encoding:"utf8",
+      env:{...process.env,MRK_CONFIG:configPath}
+    });
+    assert.equal(docsPlanned.status,0,docsPlanned.stderr);
+    assert.deepEqual(JSON.parse(docsPlanned.stdout).stages.map(s=>s.id),["hydrogen","neon"]);
   }finally{
     rmSync(tmp,{recursive:true,force:true});
   }

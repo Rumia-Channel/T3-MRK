@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {makePlan,classify,validAdvice,buildBrief} from "../src/core.mjs";
 const c=JSON.parse(readFileSync(new URL("../config.example.json",import.meta.url),"utf8"));
-for(const [id,m] of Object.entries(c.models)){m.instanceId=id==="flash"?"dsh":id==="neon"?"ag":"omp";m.model=id;}
+for(const [id,m] of Object.entries(c.models)){m.instanceId=id==="flash"?"dsh":id==="neon"||id==="hydrogen"?"ag":"omp";m.model=id;}
 const req={mode:"execute",route:"routine",project:"p",task:"fix",acceptance:"test",authorized:true,sharedCheckout:true};
 const plan=(r={},cfg=c)=>makePlan(cfg,{...req,...r});
 test("ordered routine",()=>assert.deepEqual(plan().stages.map(s=>s.id),["flash","swe","sol","astra"]));
@@ -18,6 +18,10 @@ test("unconfigured target stops",()=>assert.throws(()=>plan({}, {...c,models:{..
 test("unknown route rejected",()=>assert.throws(()=>plan({route:"toString"})));
 test("consult single SWE",()=>assert.deepEqual(plan({mode:"consult",profile:"standard"}).stages.map(s=>s.id),["swe"]));
 test("no advisor fallback",()=>assert.equal(plan({mode:"consult",profile:"standard"},{...c,disabled:["swe"]}).stages.length,0));
+test("docs starts Hydrogen",()=>assert.deepEqual(plan({mode:"docs",route:"docs"}).stages.map(s=>s.id),["hydrogen","neon"]));
+test("advanced docs uses Neon",()=>assert.deepEqual(plan({mode:"docs",route:"docs-advanced"}).stages.map(s=>s.id),["neon"]));
+test("docs requires acceptance",()=>assert.throws(()=>plan({mode:"docs",route:"docs",acceptance:undefined})));
+test("docs requires checkout approval",()=>assert.throws(()=>plan({mode:"docs",route:"docs",sharedCheckout:false})));
 test("review different lineage",()=>assert.equal(plan({mode:"review",implementerFamily:"openai"}).stages[0].id,"swe"));
 test("review requires lineage",()=>assert.throws(()=>plan({mode:"review"})));
 test("consult requires checkout approval",()=>assert.throws(()=>plan({mode:"consult",profile:"standard",sharedCheckout:false})));
@@ -73,4 +77,5 @@ test("blank evidence stops",()=>assert.equal(classify({...ok,evidence:[" "]}),"s
 test("blocked stops",()=>assert.equal(classify({...ok,status:"blocked"}),"stop"));
 test("invalid stops",()=>assert.equal(classify(null),"stop"));
 test("advisor role injection",()=>assert.match(buildBrief({...req,mode:"consult"},plan().stages[0],null),/STRATEGIC ADVISOR/));
+test("documentation role injection",()=>assert.match(buildBrief({...req,mode:"docs",route:"docs"},plan({mode:"docs",route:"docs"}).stages[0],null),/DOCUMENTATION WORKER/));
 test("handoff",()=>assert.match(buildBrief(req,plan().stages[0],{summary:"previous"}),/previous/));

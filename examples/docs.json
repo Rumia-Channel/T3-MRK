@@ -1,0 +1,10 @@
+{
+  "mode": "docs",
+  "route": "docs",
+  "project": "REPLACE_PROJECT_ID",
+  "task": "Write or update a bounded piece of documentation",
+  "acceptance": "Inspect the rendered or generated documentation and run relevant checks",
+  "context": "Audience, style, source files, and non-secret constraints",
+  "authorized": false,
+  "sharedCheckout": false
+}

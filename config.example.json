@@ -10,6 +10,11 @@
       "model": "REPLACE_NEON_MODEL_ID",
       "family": "gemini"
     },
+    "hydrogen": {
+      "instanceId": "REPLACE_ANTIGRAVITY",
+      "model": "REPLACE_HYDROGEN_MODEL_ID",
+      "family": "gemini"
+    },
     "flash": {
       "instanceId": "REPLACE_DEEPSEEK_HARNESS",
       "model": "REPLACE_FLASH_MODEL_ID",
@@ -49,6 +54,13 @@
     ],
     "extreme": [
       "astra"
+    ],
+    "docs": [
+      "hydrogen",
+      "neon"
+    ],
+    "docs-advanced": [
+      "neon"
     ],
     "review": [
       "sol",
