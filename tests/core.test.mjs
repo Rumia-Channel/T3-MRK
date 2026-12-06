@@ -1,12 +1,28 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {makePlan,classify,validAdvice,buildBrief,buildDigestBrief} from "../src/core.mjs";
+import {makePlan,classify,validAdvice,buildBrief,buildDigestBrief,compactResult} from "../src/core.mjs";
 const c=JSON.parse(readFileSync(new URL("../config.example.json",import.meta.url),"utf8"));
 for(const [id,m] of Object.entries(c.models)){m.instanceId=id==="flash"?"dsh":id==="neon"||id==="hydrogen"?"ag":"omp";m.model=id;}
 const req={mode:"execute",route:"routine",project:"p",task:"fix",acceptance:"test",authorized:true,sharedCheckout:true};
 const plan=(r={},cfg=c)=>makePlan(cfg,{...req,...r});
 test("ordered routine",()=>assert.deepEqual(plan().stages.map(s=>s.id),["flash","swe","sol","astra"]));
+test("compactResult strips attempts but keeps digest and chains",()=>{
+  const show={run:{status:"completed",version:11,idempotencyKey:"k",result:{status:"candidate",reason:"r",attempts:[{tier:"flash",result:{summary:"x".repeat(5000)}}],chains:[{chain:0,outcome:"candidate"}],digest:{summary:"d",evidence:["e"],remaining:[],changedFiles:[]},skipped:[]}}};
+  const out=compactResult(show);
+  assert.equal(out.status,"completed");
+  assert.equal(out.attemptCount,1);
+  assert.equal(out.result.attempts,undefined);
+  assert.equal(out.result.digest.summary,"d");
+  assert.deepEqual(out.result.chains,[{chain:0,outcome:"candidate"}]);
+  assert.ok(JSON.stringify(out).length<2000);
+});
+test("compactResult tolerates string results and missing result",()=>{
+  assert.equal(compactResult({run:{status:"waiting",result:null}}).result,null);
+  const embedded=compactResult({run:{status:"completed",result:JSON.stringify({status:"candidate",attempts:[1,2]})}});
+  assert.equal(embedded.attemptCount,2);
+  assert.equal(compactResult({status:"running"}).status,"running");
+});
 test("complex starts SWE",()=>assert.equal(plan({route:"complex"}).stages[0].id,"swe"));
 test("hard starts Sol",()=>assert.equal(plan({route:"hard"}).stages[0].id,"sol"));
 test("max attempts",()=>assert.equal(plan({}, {...c,maxAttempts:1}).stages.length,1));

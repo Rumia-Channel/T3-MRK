@@ -60,7 +60,7 @@ examples/request.json (execute) または examples/inspect.json (read-only inves
     node bin/mrk.mjs run request.json unique-task-key
     t3 workflow show <run-id> --json
 
-run は開始結果を返すだけ。Workflowsページで子スレッドと結果を確認。CLIが PATH にない場合は T3_BIN に実行可能ファイルを指定するか、node bin/mrk.mjs input request.json の出力を t3 workflow start t3-mrk --input のJSONとして渡し、--key を付ける。Windowsの .cmd ラッパーを Node の shell:false で直接実行できない場合は後者を使用。config.json を別ファイルにするには MRK_CONFIG を指定。inspect/consult/review/docs の例も同梱。独立レビューは実装者の family を明示する。司令塔は結果を自分で検証する。
+run は開始結果を返すだけ。監視・結果の読み出しは `node bin/mrk.mjs wait <run-id>` を使う。内部でポーリングし、完了時にワーカー本文を除いた compact 結果（status/digest/chains/attemptCount）だけを1度出力するので司令塔のコンテキストを消費しない。`result <run-id>` は即時1回版、`--full` で全量（jq等で必要な attempt だけ抽出すること）。t3 workflow show を直接叩いて全量 JSON を読まない。CLIが PATH にない場合は T3_BIN に実行可能ファイルを指定するか、node bin/mrk.mjs input request.json の出力を t3 workflow start t3-mrk --input のJSONとして渡し、--key を付ける。Windowsの .cmd ラッパーを Node の shell:false で直接実行できない場合は後者を使用。config.json を別ファイルにするには MRK_CONFIG を指定。inspect/consult/review/docs の例も同梱。独立レビューは実装者の family を明示する。司令塔は結果を自分で検証する。
 
 ## 制御と限界
 
