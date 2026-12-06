@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {spawnSync} from "node:child_process";
-import {cpSync,existsSync,mkdirSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from "node:fs";
+import {cpSync,existsSync,mkdirSync,mkdtempSync,readdirSync,readFileSync,rmSync,writeFileSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {dirname,join} from "node:path";
 import {fileURLToPath,pathToFileURL} from "node:url";
@@ -59,6 +59,49 @@ test("installer writes parseable workflow, config, and raw skill path",async()=>
         else globalThis[k]=previous[k];
       }
     }
+  }finally{
+    rmSync(tmp,{recursive:true,force:true});
+  }
+});
+
+test("installer updates skills and preserves old workflow versions",()=>{
+  const tmp=mkdtempSync(join(tmpdir(),"mrk-upgrade-"));
+  try{
+    const project=join(tmp,"project");
+    copyProject(project);
+    const workflowDir=join(tmp,"workflows");
+    const skillDir=join(tmp,"agent-skills");
+    const run=()=>spawnSync(node,[join(project,"install.mjs"),"--workflow-dir",workflowDir,"--skill-dir",skillDir,"--apply"],{encoding:"utf8"});
+
+    const first=run();
+    assert.equal(first.status,0,first.stderr);
+    const workflowPath=join(workflowDir,"t3-mrk.ts");
+    const skillPath=join(skillDir,"t3-mrk","SKILL.md");
+    const genuineSkill=readFileSync(skillPath,"utf8");
+    const genuineWorkflow=readFileSync(workflowPath,"utf8");
+
+    writeFileSync(skillPath,genuineSkill+"\nlocal edit\n");
+    const second=run();
+    assert.equal(second.status,0,second.stderr);
+    assert.match(second.stdout,/UPDATE/);
+    assert.equal(readFileSync(skillPath,"utf8"),genuineSkill);
+    const backups=readdirSync(dirname(skillPath)).filter(x=>x.startsWith("SKILL.md.bak-"));
+    assert.equal(backups.length,1);
+    assert.match(readFileSync(join(dirname(skillPath),backups[0]),"utf8"),/local edit/);
+
+    writeFileSync(workflowPath,"// old body\n// version: 5\n");
+    const third=run();
+    assert.equal(third.status,0,third.stderr);
+    assert.match(third.stdout,/PRESERVE/);
+    assert.equal(readFileSync(join(workflowDir,"t3-mrk-v5.ts"),"utf8"),"// old body\n// version: 5\n");
+    assert.equal(readFileSync(workflowPath,"utf8"),genuineWorkflow);
+
+    writeFileSync(workflowPath,"// tampered\n// version: 8\n");
+    const fourth=run();
+    assert.notEqual(fourth.status,0);
+    assert.match(fourth.stderr,/REFUSE/);
+    assert.match(fourth.stderr,/Nothing written/);
+    assert.equal(readFileSync(workflowPath,"utf8"),"// tampered\n// version: 8\n");
   }finally{
     rmSync(tmp,{recursive:true,force:true});
   }

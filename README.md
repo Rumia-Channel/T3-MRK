@@ -12,7 +12,7 @@ Node 20+ (CLI とテスト)。T3 Code の **Settings → Labs → Workflows** �
     node install.mjs
     node install.mjs --apply
 
-既定で ~/.t3/workflows/t3-mrk.ts に配置。T3CODE_WORKFLOWS または --workflow-dir で変更可能。既存ファイルが異なる場合は停止する。config.json がなければ例から生成し、既存設定は保持する。T3 は skill 本文を provider 非依存で所有しない。T3 が一覧・on/off・呼び出しを仲介するだけで、実体は provider ごとの探索場所に置く必要がある。OMP/shared と Antigravity/Gemini のユーザー skill として配置するには:
+既定で ~/.t3/workflows/t3-mrk.ts に配置。T3CODE_WORKFLOWS または --workflow-dir で変更可能。更新時の挙動: skill はタイムスタンプ付きバックアップを取って上書き、workflow は旧versionの本文を `t3-mrk-v<N>.ts` として自動退避してから置換する（新旧のversionが同じ場合は未完了run保護のため拒否）。config.json がなければ例から生成し、既存設定は保持する。T3 は skill 本文を provider 非依存で所有しない。T3 が一覧・on/off・呼び出しを仲介するだけで、実体は provider ごとの探索場所に置く必要がある。OMP/shared と Antigravity/Gemini のユーザー skill として配置するには:
 
     node install.mjs --provider-skills --apply
 
@@ -61,7 +61,7 @@ run は開始結果を返すだけ。Workflowsページで子スレッドと結�
 - 相談は単一モデル。レビューは別系統を1つ選ぶ。編集禁止・再委譲禁止はプロンプト方針であり、ACPのツール権限やサンドボックスを変更しない。モデルに実行権限を与えないことが必要なケースでは使わない。
 - 全実装は指定T3プロジェクトの root checkout を共有。親が別worktreeの場合は一致しない。workflow concurrency=1 は同じWorkflowの実行同士だけを直列化する。他のエージェントや外部編集は排他されない。実装失敗時の自動rollbackなし。
 - Workflowはスレッドから独立したrunであり、親への自動通知・結果の自動注入は未実装。司令塔はCLIで結果を読む。モデル選択の実測、料金/クォータ、接続状態、T3実機統合は未検証。実機で小さな非機密タスクから確認する。
-- 更新時は実行中のWorkflowがないことを確認し、既存定義をバックアップしてから置換。Workflowのbodyを変更する場合はversionを上げ、未完了runに必要な旧versionを維持する。
+- 更新は `node install.mjs --provider-skills --apply` を再実行するだけ。workflow の旧versionは自動で `t3-mrk-v<N>.ts` に退避される。bodyを変更する場合は src/workflow.ts の version を必ず上げること（同versionの異なる本文は拒否される）。退避ファイルは該当versionの未完了runがなくなれば削除してよい。
 
 ## Upstream contract
 
