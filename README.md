@@ -67,7 +67,7 @@ run は開始結果を返すだけ。Workflowsページで子スレッドと結�
 - T3 の agent.try / typed returns を利用。ワーカーごとに fresh agent thread を生成し、役割・完了条件・前段の構造化結果を brief に注入する。T3自体の出力修正や内部再試行はあり得る。失敗・キャンセル・不明な結果から自動で次のモデルへ移らない。
 - execute/docs では complete + 非空の証拠 + 未解決なしを candidate とし、retry、証拠不足、未解決ありは有限の次段へ進む。review は単一モデルで、complete + 非空の証拠 + 未解決なしだけを review_candidate とし、retry・証拠不足・未解決ありは review_incomplete とする。blocked / native failure は停止。実際の証拠の真正性は検証しない。
 - 相談は単一モデル。レビューは別系統を1つ選ぶ。編集禁止・再委譲禁止はプロンプト方針であり、ACPのツール権限やサンドボックスを変更しない。モデルに実行権限を与えないことが必要なケースでは使わない。
-- 全実装は指定T3プロジェクトの root checkout を共有。親が別worktreeの場合は一致しない。workflow concurrency=1 は同じWorkflowの実行同士だけを直列化する。他のエージェントや外部編集は排他されない。実装失敗時の自動rollbackなし。
+- 全実装は指定T3プロジェクトの root checkout を共有。親が別worktreeの場合は一致しない。workflow concurrency=8 は同じWorkflowの実行同士だけを制限する（他のエージェントや外部編集は排他されない）。実装失敗時の自動rollbackなし。**T3 の pool 仕様上、実効同時実行数はアクティブな run が保持する concurrency の最小値になる**。つまり concurrency=1 時代の旧 version の run が残っている間は、新しい run は全て queue に待たされる。詰まっているときは旧 version の未完了 run の完了を待つか、退避ファイル `t3-mrk-v<N>.ts` の整理を確認すること。
 - Workflowはスレッドから独立したrunであり、親への自動通知・結果の自動注入は未実装。司令塔はCLIで結果を読む。モデル選択の実測、料金/クォータ、接続状態、T3実機統合は未検証。実機で小さな非機密タスクから確認する。
 - 更新は `node install.mjs --provider-skills --apply` を再実行するだけ。workflow の旧versionは自動で `t3-mrk-v<N>.ts` に退避される。bodyを変更する場合は src/workflow.ts の version を必ず上げること（同versionの異なる本文は拒否される）。退避ファイルは該当versionの未完了runがなくなれば削除してよい。
 

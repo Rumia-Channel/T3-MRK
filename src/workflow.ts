@@ -13,7 +13,7 @@ const Advice = Schema.Struct({
   uncertainties: Schema.Array(Schema.String)
 });
 export default workflow("t3-mrk", {
-  version: 9, concurrency: 8, resumeAfter: [],
+  version: 10, concurrency: 8, resumeAfter: [],
   payload: Schema.Struct({config:Schema.Json,request:Schema.Json})
 }, Effect.fn(function* (payload) {
   const req = payload.request;
@@ -23,7 +23,7 @@ export default workflow("t3-mrk", {
   yield* title("MRK: "+req.mode+" "+req.task.slice(0,120));
   const finish=function*(result){
     if(plan.reporter&&req.digest!==false&&result.attempts.length){
-      const a=yield* agent.try("digest",{project:req.project,model:plan.reporter.model,workspace:{type:"root"},brief:buildDigestBrief(result.status,result.reason,result.attempts),timeout:"30 minutes",title:"MRK digest / "+plan.reporter.id});
+      const a=yield* agent.try("digest",{project:req.project,model:plan.reporter.model,workspace:{type:"root"},brief:buildDigestBrief(result.status,result.reason,result.attempts),timeout:"30 minutes",title:"MRK digest / "+plan.reporter.id,returns:Outcome});
       const v=a.outcome==="done"?a.value:null;
       if(v&&nonblank(v.summary)&&validLists(v,["evidence","remaining","changedFiles"]))return {...result,digest:v,digestThread:a.thread??null};
       return {...result,digest:null};
