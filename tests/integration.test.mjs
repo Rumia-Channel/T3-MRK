@@ -51,8 +51,8 @@ test("installer writes parseable workflow, config, and raw skill path",async()=>
       globalThis.T3={workflow:(name,options,body)=>({name,options,body}),agent:{try:()=>undefined},title:()=>undefined};
       const loaded=await import(pathToFileURL(checkPath).href);
       assert.equal(loaded.default.name,"t3-mrk");
-      assert.equal(loaded.default.options.version,8);
-      assert.equal(loaded.default.options.concurrency,1);
+      assert.equal(loaded.default.options.version,9);
+      assert.equal(loaded.default.options.concurrency,8);
     }finally{
       for(const k of keys){
         if(previous[k]===undefined)delete globalThis[k];
@@ -96,12 +96,13 @@ test("installer updates skills and preserves old workflow versions",()=>{
     assert.equal(readFileSync(join(workflowDir,"t3-mrk-v5.ts"),"utf8"),"// old body\n// version: 5\n");
     assert.equal(readFileSync(workflowPath,"utf8"),genuineWorkflow);
 
-    writeFileSync(workflowPath,"// tampered\n// version: 8\n");
+    const currentVersion=/version:\s*(\d+)/.exec(readFileSync(join(project,"src","workflow.ts"),"utf8"))[1];
+    writeFileSync(workflowPath,"// tampered\n// version: "+currentVersion+"\n");
     const fourth=run();
     assert.notEqual(fourth.status,0);
     assert.match(fourth.stderr,/REFUSE/);
     assert.match(fourth.stderr,/Nothing written/);
-    assert.equal(readFileSync(workflowPath,"utf8"),"// tampered\n// version: 8\n");
+    assert.equal(readFileSync(workflowPath,"utf8"),"// tampered\n// version: "+currentVersion+"\n");
   }finally{
     rmSync(tmp,{recursive:true,force:true});
   }

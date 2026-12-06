@@ -44,6 +44,14 @@ docs 系を含む routes の配列は自由に増減できる。別の文章モ�
 
 調査や読み取り専用の分析にも execute/routine を使い、request に `"readOnly": true` を付ける。worker は READ-ONLY INVESTIGATOR になり、flash (DeepSeek) から始まる。changedFiles が報告された結果は候補にせず停止する。簡単な開発も execute/routine を使えば flash から始まる。complex/hard は初段から高価なモデルを使うので、初調査・簡単な開発には選ばない。
 
+### 並列実行（速度の本丸）
+
+execute で request に `"subtasks": ["...", "..."]` を付けると、各サブタスクが独立した昇格チェーン（flash → swe → …）として **同一 run 内で並列実行**される。調査・動作検証・ドキュメント確認・独立したコーディングを DeepSeek 複数並列で回すための仕組み。サブタスクは自己完結に書く（何を・どこを・何の証拠を返すか）。全体タスクは自動で brief に補足される。
+
+- 集約ルール: 全チェーン candidate のときだけ candidate。1件でも blocked なら blocked、それ以外は exhausted。チェーンごとの結果は `chains`、全 attempt は `chain` 番号付きで `attempts` に入り、digest がまとめて圧縮する
+- **編集を伴う並列ワーカーは同一チェックアウトを共有する**: サブタスク同士は触るファイル・関心が交差しないこと。同じファイルを書く分割は禁止（brief でもワーカーに指示される）。調査・検証系は `readOnly: true` 併用で衝突自体が起きない
+- workflow 自体の同時実行上限は **8 run**。独立したタスクは別 run としても並列に投げられる
+
 ## 実行
 
 examples/request.json (execute) または examples/inspect.json (read-only investigation)、examples/docs.json (docs) をコピーして実プロジェクトIDまたは絶対パス、具体的なタスクと完了条件を指定する。authorized は対象Providerへのデータ送信にユーザーが同意した場合のみ true、sharedCheckout は対象プロジェクトの root checkout へのアクセスを対象Providerに許可する場合のみ true。execute だけでなく review/consult/docs でも agent は root workspace に接続されるため全modeで必須。例では両方 false。秘密情報は入力しない。設定と要求はT3のWorkflow記録に保存される。

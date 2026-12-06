@@ -1,0 +1,15 @@
+{
+  "mode": "execute",
+  "route": "routine",
+  "project": "REPLACE_PROJECT_ID",
+  "task": "Investigate the project from several independent angles at once",
+  "subtasks": [
+    "Inspect the build configuration and dependency setup. Report exact files and versions as evidence.",
+    "Inspect the test layout and how tests are executed. Report exact commands and file paths as evidence.",
+    "Inspect the documentation for drift against the actual code. Report concrete mismatches with file/line evidence."
+  ],
+  "acceptance": "Every subtask reports concrete file/line evidence",
+  "readOnly": true,
+  "authorized": false,
+  "sharedCheckout": false
+}

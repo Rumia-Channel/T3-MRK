@@ -33,6 +33,13 @@ test("review requires checkout approval",()=>assert.throws(()=>plan({mode:"revie
 test("invalid readOnly rejected",()=>assert.throws(()=>plan({readOnly:"yes"})));
 test("invalid digest flag rejected",()=>assert.throws(()=>plan({digest:"no"})));
 test("digest false accepted",()=>assert.doesNotThrow(()=>plan({digest:false})));
+test("invalid subtasks rejected",()=>{
+  assert.throws(()=>plan({subtasks:"nope"}));
+  assert.throws(()=>plan({subtasks:[]}));
+  assert.throws(()=>plan({subtasks:["ok"," "]}));
+  assert.throws(()=>plan({mode:"docs",route:"docs",subtasks:["a"]}));
+});
+test("execute subtasks accepted",()=>assert.doesNotThrow(()=>plan({subtasks:["a","b"]})));
 test("readOnly outside execute rejected",()=>assert.throws(()=>plan({mode:"docs",route:"docs",readOnly:true})));
 test("readOnly routine still starts flash",()=>assert.equal(plan({readOnly:true}).stages[0].id,"flash"));
 test("numeric model option rejected",()=>assert.throws(()=>plan({}, {...c,models:{...c.models,flash:{...c.models.flash,options:[{id:"depth",value:1}]}}})));
@@ -87,6 +94,12 @@ test("blocked stops",()=>assert.equal(classify({...ok,status:"blocked"}),"stop")
 test("invalid stops",()=>assert.equal(classify(null),"stop"));
 test("read-only changed files stop",()=>assert.equal(classify(ok,{...req,readOnly:true}),"stop"));
 test("long detailed report stays candidate",()=>assert.equal(classify({...ok,summary:"x".repeat(20000),evidence:["y".repeat(4000)]}),"candidate"));
+test("parallel brief includes scope confinement and overall task",()=>{
+  const b=buildBrief(req,plan().stages[0],null,{index:2,total:3,overallTask:"big task"});
+  assert.match(b,/parallel worker 2 of 3/);
+  assert.match(b,/big task/);
+});
+test("serial brief has no parallel note",()=>assert.doesNotMatch(buildBrief(req,plan().stages[0],null),/parallel worker/));
 test("huge report still accepted",()=>assert.equal(classify({...ok,summary:"x".repeat(200000),evidence:["y".repeat(50000)]}),"candidate"));
 test("advisor role injection",()=>assert.match(buildBrief({...req,mode:"consult"},plan().stages[0],null),/STRATEGIC ADVISOR/));
 test("documentation role injection",()=>assert.match(buildBrief({...req,mode:"docs",route:"docs"},plan({mode:"docs",route:"docs"}).stages[0],null),/DOCUMENTATION WORKER/));
