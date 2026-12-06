@@ -13,7 +13,7 @@ const Advice = Schema.Struct({
   uncertainties: Schema.Array(Schema.String)
 });
 export default workflow("t3-mrk", {
-  version: 7, concurrency: 1, resumeAfter: [],
+  version: 8, concurrency: 1, resumeAfter: [],
   payload: Schema.Struct({config:Schema.Json,request:Schema.Json})
 }, Effect.fn(function* (payload) {
   const req = payload.request;
@@ -24,7 +24,7 @@ export default workflow("t3-mrk", {
   const attempts = [];
   let handoff = null;
   const finish=function*(result){
-    if(plan.reporter&&result.attempts.length){
+    if(plan.reporter&&req.digest!==false&&result.attempts.length){
       const a=yield* agent.try("digest",{project:req.project,model:plan.reporter.model,workspace:{type:"root"},brief:buildDigestBrief(result.status,result.reason,result.attempts),timeout:"30 minutes",title:"MRK digest / "+plan.reporter.id});
       const v=a.outcome==="done"?a.value:null;
       if(v&&nonblank(v.summary)&&validLists(v,["evidence","remaining","changedFiles"]))return {...result,digest:v,digestThread:a.thread??null};

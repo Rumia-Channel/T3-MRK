@@ -31,6 +31,8 @@ test("review requires lineage",()=>assert.throws(()=>plan({mode:"review"})));
 test("consult requires checkout approval",()=>assert.throws(()=>plan({mode:"consult",profile:"standard",sharedCheckout:false})));
 test("review requires checkout approval",()=>assert.throws(()=>plan({mode:"review",implementerFamily:"openai",sharedCheckout:false})));
 test("invalid readOnly rejected",()=>assert.throws(()=>plan({readOnly:"yes"})));
+test("invalid digest flag rejected",()=>assert.throws(()=>plan({digest:"no"})));
+test("digest false accepted",()=>assert.doesNotThrow(()=>plan({digest:false})));
 test("readOnly outside execute rejected",()=>assert.throws(()=>plan({mode:"docs",route:"docs",readOnly:true})));
 test("readOnly routine still starts flash",()=>assert.equal(plan({readOnly:true}).stages[0].id,"flash"));
 test("numeric model option rejected",()=>assert.throws(()=>plan({}, {...c,models:{...c.models,flash:{...c.models.flash,options:[{id:"depth",value:1}]}}})));

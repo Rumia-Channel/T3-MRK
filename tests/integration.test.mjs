@@ -51,7 +51,7 @@ test("installer writes parseable workflow, config, and raw skill path",async()=>
       globalThis.T3={workflow:(name,options,body)=>({name,options,body}),agent:{try:()=>undefined},title:()=>undefined};
       const loaded=await import(pathToFileURL(checkPath).href);
       assert.equal(loaded.default.name,"t3-mrk");
-      assert.equal(loaded.default.options.version,7);
+      assert.equal(loaded.default.options.version,8);
       assert.equal(loaded.default.options.concurrency,1);
     }finally{
       for(const k of keys){

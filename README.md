@@ -40,7 +40,7 @@ T3 の orchestrator_capabilities とモデル選択画面で実際の Provider i
 
 docs 系を含む routes の配列は自由に増減できる。別の文章モデルを使いたい場合は models に論理名を追加し、docs 系routeの先頭または昇格先に指定する。
 
-`reporter`（既定 swe）は中間管理職 tier。run 終了時に全ワーカー報告を圧縮し、結果の `digest` フィールドに入れる。司令塔は digest でトリアージし、必要な所だけ `attempts` の全量を読む。config から `reporter` を外せば digest は生成しない（全量を直接読む従来動作）。
+`reporter`（既定 swe）は中間管理職 tier。run 終了時に全ワーカー報告を圧縮し、結果の `digest` フィールドに入れる。司令塔は digest でトリアージし、必要な所だけ `attempts` の全量を読む。config から `reporter` を外せば digest は生成しない（全量を直接読む従来動作）。request に `"digest": false` を付ければその run だけ圧縮をスキップできる。digest はあくまで要約ビューで、元の報告は常に `attempts` に残る。報告と実際の状態に食い違いがあれば digest を信用せず原文を読むこと。
 
 調査や読み取り専用の分析にも execute/routine を使い、request に `"readOnly": true` を付ける。worker は READ-ONLY INVESTIGATOR になり、flash (DeepSeek) から始まる。changedFiles が報告された結果は候補にせず停止する。簡単な開発も execute/routine を使えば flash から始まる。complex/hard は初段から高価なモデルを使うので、初調査・簡単な開発には選ばない。
 
