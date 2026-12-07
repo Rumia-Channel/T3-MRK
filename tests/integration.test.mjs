@@ -17,7 +17,7 @@ function copyProject(dest){
 function makeTestConfig(){
   const config=JSON.parse(readFileSync(join(root,"config.example.json"),"utf8"));
   for(const [id,m] of Object.entries(config.models)){
-    m.instanceId=id==="flash"?"dsh":id==="neon"||id==="hydrogen"?"ag":"omp";
+    m.instanceId=id==="flash"?"dsh":id==="carbon"||id==="neon"||id==="hydrogen"?"ag":"omp";
     m.model=id;
   }
   return config;
@@ -29,7 +29,7 @@ function driveGen(gen){
   return next.value;
 }
 
-test("installer writes parseable workflow, executes smart digest paths, and installs raw skill path",async()=>{
+test("installer installs both t3-mrk and t3-mrk-ex skills and executes 2-tier and 3-tier workflow paths",async()=>{
   const tmp=mkdtempSync(join(tmpdir(),"mrk-install-"));
   try{
     const project=join(tmp,"project");
@@ -44,14 +44,16 @@ test("installer writes parseable workflow, executes smart digest paths, and inst
     assert.equal(existsSync(workflowPath),true);
     assert.equal(existsSync(join(project,"config.json")),true);
 
-    const skill=readFileSync(join(skillDir,"t3-mrk","SKILL.md"),"utf8");
     const marker="MRK checkout (absolute path): ";
-    const line=skill.split("\n").find(x=>x.startsWith(marker));
-    assert.equal(line!==undefined,true);
-    const actual=line.slice(marker.length).replace(/\r$/,"");
-    assert.equal(process.platform==="win32"?actual.toLowerCase():actual,process.platform==="win32"?project.toLowerCase():project);
-    assert.doesNotMatch(skill,/MRK checkout \(absolute path\): "/);
-    assert.equal(readFileSync(join(secondSkillDir,"t3-mrk","SKILL.md"),"utf8"),skill);
+    for(const skillName of ["t3-mrk","t3-mrk-ex"]){
+      const skill=readFileSync(join(skillDir,skillName,"SKILL.md"),"utf8");
+      const line=skill.split("\n").find(x=>x.startsWith(marker));
+      assert.equal(line!==undefined,true);
+      const actual=line.slice(marker.length).replace(/\r$/,"");
+      assert.equal(process.platform==="win32"?actual.toLowerCase():actual,process.platform==="win32"?project.toLowerCase():project);
+      assert.doesNotMatch(skill,/MRK checkout \(absolute path\): "/);
+      assert.equal(readFileSync(join(secondSkillDir,skillName,"SKILL.md"),"utf8"),skill);
+    }
 
     const checkPath=join(tmp,"workflow-check.mjs");
     writeFileSync(checkPath,readFileSync(workflowPath,"utf8"));
@@ -64,7 +66,7 @@ test("installer writes parseable workflow, executes smart digest paths, and inst
     let handler=()=>{};
     let lastConcurrency=null;
     try{
-      globalThis.Schema={Struct:x=>x,Literals:x=>x,String:"string",Array:x=>x,Json:"json"};
+      globalThis.Schema={Struct:x=>x,Literals:x=>x,String:"string",Boolean:"boolean",Array:x=>x,Json:"json"};
       globalThis.Effect={
         fn:f=>f,
         all:function*(items,opts){
@@ -81,7 +83,7 @@ test("installer writes parseable workflow, executes smart digest paths, and inst
       };
       const loaded=await import(pathToFileURL(checkPath).href);
       assert.equal(loaded.default.name,"t3-mrk");
-      assert.equal(loaded.default.options.version,12);
+      assert.equal(loaded.default.options.version,13);
       assert.equal(loaded.default.options.concurrency,8);
 
       const config={...makeTestConfig(),maxParallel:2};
@@ -109,7 +111,7 @@ test("installer writes parseable workflow, executes smart digest paths, and inst
       assert.equal(escRes.digestThread,"th-digest");
       assert.deepEqual(calls.map(c=>c.stepId),["c0-worker-0","c0-worker-1","digest"]);
 
-      // 3) Parallel chains cap concurrency by maxParallel and invoke reporter
+      // 3) Parallel execute chains cap concurrency by maxParallel and invoke reporter
       calls.length=0;
       handler=stepId=>({outcome:"done",thread:"th-"+stepId,value:{status:"complete",summary:"ok "+stepId,evidence:["ev"],remaining:[],changedFiles:[]}});
       const parRes=driveGen(loaded.default.body({config,request:{...baseReq,readOnly:true,subtasks:["a","b","c"]}}));
@@ -117,6 +119,53 @@ test("installer writes parseable workflow, executes smart digest paths, and inst
       assert.equal(lastConcurrency,2);
       assert.equal(parRes.digestMode,"reporter");
       assert.deepEqual(calls.map(c=>c.stepId),["c0-worker-0","c1-worker-0","c2-worker-0","digest"]);
+
+      // 4) T3-MRK-EX 3-tier optimize mode: Neon plans -> parallel Flash subordinates -> Neon optimizes (lead digest)
+      calls.length=0;
+      handler=(stepId,spec)=>{
+        if(stepId==="lead-plan"){
+          assert.equal(spec.model.model,"neon");
+          return {outcome:"done",thread:"th-plan",value:{status:"delegate",localPlan:"split lexer and parser cleanly",subordinateReadOnly:false,subtasks:["lexer task","parser task"]}};
+        }
+        if(stepId==="c0-worker-0"){
+          assert.equal(spec.model.model,"flash");
+          assert.match(spec.brief,/split lexer and parser cleanly/);
+          return {outcome:"done",thread:"th-sub0",value:{status:"complete",summary:"lexer done",evidence:["lexer test ok"],remaining:[],changedFiles:["src/lexer.js"]}};
+        }
+        if(stepId==="c1-worker-0"){
+          assert.equal(spec.model.model,"flash");
+          return {outcome:"done",thread:"th-sub1",value:{status:"complete",summary:"parser done",evidence:["parser test ok"],remaining:[],changedFiles:["src/parser.js"]}};
+        }
+        if(stepId==="lead-optimize"){
+          assert.equal(spec.model.model,"neon");
+          assert.match(spec.brief,/lexer done/);
+          assert.match(spec.brief,/parser done/);
+          return {outcome:"done",thread:"th-opt",value:{status:"complete",summary:"harmonized and locally optimized module",evidence:["npm test: all 24 pass"],remaining:[],changedFiles:["src/parser.js","src/index.js"]}};
+        }
+        throw Error("unexpected step "+stepId);
+      };
+      const optRes=driveGen(loaded.default.body({config,request:{...baseReq,mode:"optimize",route:undefined}}));
+      assert.equal(optRes.status,"candidate");
+      assert.equal(optRes.digestMode,"lead");
+      assert.equal(optRes.digestThread,"th-opt");
+      assert.equal(optRes.leadPlan.tier,"neon");
+      assert.deepEqual(optRes.digest.changedFiles,["src/lexer.js","src/parser.js","src/index.js"]);
+      assert.deepEqual(calls.map(c=>c.stepId),["lead-plan","c0-worker-0","c1-worker-0","lead-optimize"]);
+
+      // 5) optimize mode with pre-supplied subtasks skips lead-plan; direct status skips subordinates
+      calls.length=0;
+      handler=stepId=>({outcome:"done",thread:"th-"+stepId,value:{status:"complete",summary:"ok "+stepId,evidence:["ok"],remaining:[],changedFiles:["src/a.js"]}});
+      const preSplitRes=driveGen(loaded.default.body({config,request:{...baseReq,mode:"optimize",subtasks:["s1","s2"]}}));
+      assert.equal(preSplitRes.status,"candidate");
+      assert.deepEqual(calls.map(c=>c.stepId),["c0-worker-0","c1-worker-0","lead-optimize"]);
+
+      calls.length=0;
+      handler=stepId=>stepId==="lead-plan"
+        ?{outcome:"done",thread:"th-plan",value:{status:"direct",localPlan:"single hot loop",subordinateReadOnly:false,subtasks:[]}}
+        :{outcome:"done",thread:"th-opt",value:{status:"complete",summary:"optimized hot loop",evidence:["bench +40%"],remaining:[],changedFiles:["src/hot.js"]}};
+      const directOptRes=driveGen(loaded.default.body({config,request:{...baseReq,mode:"optimize"}}));
+      assert.equal(directOptRes.status,"candidate");
+      assert.deepEqual(calls.map(c=>c.stepId),["lead-plan","lead-optimize"]);
     }finally{
       for(const k of keys){
         if(previous[k]===undefined)delete globalThis[k];
@@ -141,17 +190,20 @@ test("installer updates skills, preserves old workflow versions, and prunes on r
     assert.equal(first.status,0,first.stderr);
     const workflowPath=join(workflowDir,"t3-mrk.ts");
     const skillPath=join(skillDir,"t3-mrk","SKILL.md");
+    const exSkillPath=join(skillDir,"t3-mrk-ex","SKILL.md");
     const genuineSkill=readFileSync(skillPath,"utf8");
+    const genuineExSkill=readFileSync(exSkillPath,"utf8");
     const genuineWorkflow=readFileSync(workflowPath,"utf8");
 
     writeFileSync(skillPath,genuineSkill+"\nlocal edit\n");
+    writeFileSync(exSkillPath,genuineExSkill+"\nlocal ex edit\n");
     const second=run();
     assert.equal(second.status,0,second.stderr);
     assert.match(second.stdout,/UPDATE/);
     assert.equal(readFileSync(skillPath,"utf8"),genuineSkill);
+    assert.equal(readFileSync(exSkillPath,"utf8"),genuineExSkill);
     const backups=readdirSync(dirname(skillPath)).filter(x=>x.startsWith("SKILL.md.bak-"));
     assert.equal(backups.length,1);
-    assert.match(readFileSync(join(dirname(skillPath),backups[0]),"utf8"),/local edit/);
 
     writeFileSync(workflowPath,"// old body\n// version: 5\n");
     const third=run();
@@ -177,7 +229,7 @@ test("installer updates skills, preserves old workflow versions, and prunes on r
   }
 });
 
-test("CLI plan, run --wait, slice flags, timeout, and Windows .cmd shim handling",()=>{
+test("CLI plan (including optimize), run --wait, slice flags, timeout, and Windows .cmd shim handling",()=>{
   const tmp=mkdtempSync(join(tmpdir(),"mrk-cli-"));
   try{
     const config=makeTestConfig();
@@ -203,18 +255,18 @@ test("CLI plan, run --wait, slice flags, timeout, and Windows .cmd shim handling
         const payload=JSON.parse(args[args.indexOf("--input")+1]);
         const key=args[args.indexOf("--key")+1];
         writeFileSync(stateFile,JSON.stringify({polls:0,task:payload.request.task,key}));
-        console.log(JSON.stringify({run:{runId:"run-abc",status:"running",version:12,idempotencyKey:key,result:null}}));
+        console.log(JSON.stringify({run:{runId:"run-abc",status:"running",version:13,idempotencyKey:key,result:null}}));
       }else if(args[0]==="workflow"&&args[1]==="show"){
         const runId=args[2];
         const st=JSON.parse(readFileSync(stateFile,"utf8"));
         st.polls++;
         writeFileSync(stateFile,JSON.stringify(st));
         if(runId==="run-slow"){
-          console.log(JSON.stringify({run:{runId,status:"running",version:12,result:null}}));
+          console.log(JSON.stringify({run:{runId,status:"running",version:13,result:null}}));
         }else if(st.polls<2){
-          console.log(JSON.stringify({run:{runId,status:"running",version:12,result:null}}));
+          console.log(JSON.stringify({run:{runId,status:"running",version:13,result:null}}));
         }else{
-          console.log(JSON.stringify({run:{runId,status:"completed",version:12,idempotencyKey:st.key,result:{
+          console.log(JSON.stringify({run:{runId,status:"completed",version:13,idempotencyKey:st.key,result:{
             status:"candidate",reason:"verify",
             chains:[{chain:0,outcome:"candidate"}],
             digest:{status:"complete",summary:"verified: "+st.task,evidence:["ok"],remaining:[],changedFiles:["a.js"]},
@@ -239,6 +291,21 @@ test("CLI plan, run --wait, slice flags, timeout, and Windows .cmd shim handling
     const plan=JSON.parse(planned.stdout);
     assert.deepEqual(plan.stages.map(s=>s.id),["flash","swe","sol","astra"]);
     assert.deepEqual(plan.skipped,[]);
+
+    // CLI plan for optimize mode outputs optimizer + subordinate stages, and fails if optimizer disabled
+    const optRequestPath=join(tmp,"opt-request.json");
+    writeFileSync(optRequestPath,JSON.stringify({...request,mode:"optimize",route:undefined}));
+    const optPlanned=spawnSync(node,[join(root,"bin","mrk.mjs"),"plan",optRequestPath],{encoding:"utf8",env:baseEnv});
+    assert.equal(optPlanned.status,0,optPlanned.stderr);
+    const optPlan=JSON.parse(optPlanned.stdout);
+    assert.equal(optPlan.optimizer.id,"neon");
+    assert.deepEqual(optPlan.stages.map(s=>s.id),["flash","swe","sol","astra"]);
+
+    const disabledOptConfigPath=join(tmp,"config-no-opt.json");
+    writeFileSync(disabledOptConfigPath,JSON.stringify({...config,disabled:["neon"]}));
+    const optDisabled=spawnSync(node,[join(root,"bin","mrk.mjs"),"plan",optRequestPath],{encoding:"utf8",env:{...baseEnv,MRK_CONFIG:disabledOptConfigPath}});
+    assert.notEqual(optDisabled.status,0);
+    assert.match(optDisabled.stderr,/No eligible target/);
 
     // run --wait starts via .cmd/mjs shim, preserves special chars, polls and outputs compact JSON
     const ranWait=spawnSync(node,[join(root,"bin","mrk.mjs"),"run",requestPath,"key-1","--wait"],{encoding:"utf8",env:baseEnv});

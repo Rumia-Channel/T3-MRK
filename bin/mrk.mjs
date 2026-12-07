@@ -164,7 +164,7 @@ try{
     const read=p=>JSON.parse(readFileSync(p,"utf8"));
     const config=read(process.env.MRK_CONFIG??join(root,"config.json")),request=read(file);
     const plan=makePlan(config,request);
-    if(!plan.stages.length)throw Error("No eligible target");
+    if(!plan.stages.length||(request.mode==="optimize"&&!plan.optimizer))throw Error("No eligible target");
     if(command==="plan")console.log(JSON.stringify(plan,null,2));
     else if(command==="input")console.log(JSON.stringify({config,request}));
     else if(argv.includes("--wait")){

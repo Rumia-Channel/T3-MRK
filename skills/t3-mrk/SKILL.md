@@ -1,6 +1,6 @@
 ---
 name: t3-mrk
-description: Coordinate the operator's configured T3 Code multi-harness workers, strategic advisors and independent reviews. Use by default for bounded codebase investigation, debugging, implementation, documentation, difficult strategy and cross-model verification when acting as coordinator, even if the user does not name MRK. Investigations and simple development should start with DeepSeek Flash unless the operator says otherwise.
+description: Standard 2-tier T3-MRK coordinator skill when acting as Neon (or any non-Carbon parent coordinator) and T3-MRK-EX is not requested. Use by default in non-Carbon coordinator sessions for bounded codebase investigation, debugging, implementation, documentation, strategy, and cross-model review starting with DeepSeek Flash. When acting as Gemini 4 Carbon or when the operator requests T3-MRK-EX, use t3-mrk-ex instead.
 ---
 
 # T3-MRK coordinator
@@ -8,7 +8,7 @@ description: Coordinate the operator's configured T3 Code multi-harness workers,
 MRK checkout (absolute path): MRK_ROOT_PLACEHOLDER
 
 ## Role & Catalog Discipline
-- Act as decision maker only when explicitly serving as coordinator (normally Antigravity/Neon). If your prompt identifies you as a T3-MRK child/worker, obey that role and never launch MRK.
+- Act as decision maker only when explicitly serving as coordinator (normally Antigravity/Neon). If you are running as Gemini 4 Carbon (or the operator requests T3-MRK-EX), use `t3-mrk-ex` (3-tier global architecture + Neon local optimization) instead of this standard 2-tier skill. If your prompt identifies you as a T3-MRK child/worker, obey that role and never launch MRK.
 - Answer trivial or purely conversational questions directly.
 - Use exact configured provider/model IDs from `config.json` (set by the operator from `orchestrator_capabilities`). Never guess IDs or silently switch models.
 

@@ -1,14 +1,40 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {makePlan,classify,validAdvice,canDirectDigest,buildBrief,buildDigestBrief,compactResult,sliceResult,safeJsonArg} from "../src/core.mjs";
+import {makePlan,classify,validAdvice,validLeadPlan,canDirectDigest,buildBrief,buildLeadPlanBrief,buildLeadOptimizeBrief,buildDigestBrief,compactResult,sliceResult,safeJsonArg} from "../src/core.mjs";
 const c=JSON.parse(readFileSync(new URL("../config.example.json",import.meta.url),"utf8"));
-for(const [id,m] of Object.entries(c.models)){m.instanceId=id==="flash"?"dsh":id==="neon"||id==="hydrogen"?"ag":"omp";m.model=id;}
+for(const [id,m] of Object.entries(c.models)){m.instanceId=id==="flash"?"dsh":id==="carbon"||id==="neon"||id==="hydrogen"?"ag":"omp";m.model=id;}
 const req={mode:"execute",route:"routine",project:"p",task:"fix",acceptance:"test",authorized:true,sharedCheckout:true};
 const plan=(r={},cfg=c)=>makePlan(cfg,{...req,...r});
 test("ordered routine",()=>assert.deepEqual(plan().stages.map(s=>s.id),["flash","swe","sol","astra"]));
+test("optimize mode resolves neon optimizer and defaults subordinate route to routine",()=>{
+  const p=plan({mode:"optimize",route:undefined});
+  assert.equal(p.optimizer.id,"neon");
+  assert.deepEqual(p.stages.map(s=>s.id),["flash","swe","sol","astra"]);
+  assert.equal(plan({mode:"optimize",route:"complex"}).stages[0].id,"swe");
+});
+test("optimize mode works with legacy config omitting optimizer field",()=>{
+  const legacy={...c};
+  delete legacy.optimizer;
+  delete legacy.architect;
+  assert.equal(plan({mode:"optimize",route:undefined},legacy).optimizer.id,"neon");
+});
+test("optimize mode records disabled optimizer and rejects unknown optimizer",()=>{
+  const disabledPlan=plan({mode:"optimize"},{...c,disabled:["neon"]});
+  assert.equal(disabledPlan.optimizer,null);
+  assert.ok(disabledPlan.skipped.some(s=>s.id==="neon"&&s.reason==="disabled optimizer"));
+  assert.throws(()=>plan({}, {...c,optimizer:"missing"}));
+});
+test("consult architect resolves carbon",()=>assert.deepEqual(plan({mode:"consult",profile:"architect"}).stages.map(s=>s.id),["carbon"]));
+test("validLeadPlan checks status and subtasks",()=>{
+  assert.equal(validLeadPlan({status:"delegate",localPlan:"split a/b",subordinateReadOnly:false,subtasks:["a","b"]}),true);
+  assert.equal(validLeadPlan({status:"delegate",localPlan:"split",subordinateReadOnly:false,subtasks:[]}),false);
+  assert.equal(validLeadPlan({status:"direct",localPlan:"tight loop",subordinateReadOnly:true,subtasks:[]}),true);
+  assert.equal(validLeadPlan({status:"direct",localPlan:" ",subordinateReadOnly:true,subtasks:[]}),false);
+  assert.equal(validLeadPlan({status:"delegate",localPlan:"ok",subordinateReadOnly:false,subtasks:[" "]}),false);
+});
 test("compactResult strips attempts but keeps digest and chains",()=>{
-  const show={run:{runId:"r-1",status:"completed",version:12,idempotencyKey:"k",result:{status:"candidate",reason:"r",attempts:[{tier:"flash",result:{summary:"x".repeat(5000)}}],chains:[{chain:0,outcome:"candidate"}],digest:{summary:"d",evidence:["e"],remaining:[],changedFiles:[]},skipped:[]}}};
+  const show={run:{runId:"r-1",status:"completed",version:13,idempotencyKey:"k",result:{status:"candidate",reason:"r",attempts:[{tier:"flash",result:{summary:"x".repeat(5000)}}],chains:[{chain:0,outcome:"candidate"}],digest:{summary:"d",evidence:["e"],remaining:[],changedFiles:[]},skipped:[]}}};
   const out=compactResult(show);
   assert.equal(out.runId,"r-1");
   assert.equal(out.status,"completed");
@@ -20,7 +46,7 @@ test("compactResult strips attempts but keeps digest and chains",()=>{
   assert.ok(JSON.stringify(out).length<2000);
 });
 test("compactResult provides bounded attemptBriefs when digest is absent or null",()=>{
-  const show={run:{status:"completed",version:12,idempotencyKey:"k",result:{status:"candidate",reason:"r",digest:null,attempts:[{chain:0,tier:"flash",result:{status:"complete",summary:"s".repeat(900),evidence:["e1","e2"],remaining:[],changedFiles:["src/a.mjs"]}}],skipped:[]}}};
+  const show={run:{status:"completed",version:13,idempotencyKey:"k",result:{status:"candidate",reason:"r",digest:null,attempts:[{chain:0,tier:"flash",result:{status:"complete",summary:"s".repeat(900),evidence:["e1","e2"],remaining:[],changedFiles:["src/a.mjs"]}}],skipped:[]}}};
   const out=compactResult(show);
   assert.equal(out.attemptCount,1);
   assert.equal(out.attemptBriefs.length,1);
@@ -46,10 +72,11 @@ test("sliceResult extracts single attempt and parallel chain",()=>{
   assert.throws(()=>sliceResult(show,{attempt:5}));
   assert.throws(()=>sliceResult(show,{chain:9}));
 });
-test("canDirectDigest only accepts compact single valid attempt",()=>{
+test("canDirectDigest accepts compact single attempt or compact final optimizer pass",()=>{
   const base={status:"complete",summary:"done",evidence:["ok"],remaining:[],changedFiles:["a.js"]};
   assert.equal(canDirectDigest([{tier:"flash",result:base}]),true);
   assert.equal(canDirectDigest([{tier:"flash",result:base},{tier:"swe",result:base}]),false);
+  assert.equal(canDirectDigest([{chain:0,tier:"flash",result:base},{tier:"neon",role:"optimizer",result:base}]),true);
   assert.equal(canDirectDigest([{tier:"flash",result:{...base,summary:"x".repeat(4000)}}]),false);
   assert.equal(canDirectDigest([{tier:"flash",result:{...base,evidence:Array.from({length:13},(_,i)=>"e"+i)}}]),false);
   assert.equal(canDirectDigest([{tier:"flash",result:{...base,summary:" "}}]),false);
@@ -98,8 +125,11 @@ test("invalid subtasks rejected",()=>{
   assert.throws(()=>plan({subtasks:["ok"," "]}));
   assert.throws(()=>plan({mode:"docs",route:"docs",subtasks:["a"]}));
 });
-test("execute subtasks accepted",()=>assert.doesNotThrow(()=>plan({subtasks:["a","b"]})));
-test("readOnly outside execute rejected",()=>assert.throws(()=>plan({mode:"docs",route:"docs",readOnly:true})));
+test("execute and optimize subtasks accepted",()=>{
+  assert.doesNotThrow(()=>plan({subtasks:["a","b"]}));
+  assert.doesNotThrow(()=>plan({mode:"optimize",subtasks:["a","b"],readOnly:true}));
+});
+test("readOnly outside execute/optimize rejected",()=>assert.throws(()=>plan({mode:"docs",route:"docs",readOnly:true})));
 test("readOnly routine still starts flash",()=>assert.equal(plan({readOnly:true}).stages[0].id,"flash"));
 test("numeric model option rejected",()=>assert.throws(()=>plan({}, {...c,models:{...c.models,flash:{...c.models.flash,options:[{id:"depth",value:1}]}}})));
 test("boolean model option accepted",()=>{
@@ -168,6 +198,18 @@ test("advisor and reviewer omit shell command rules",()=>{
   assert.match(rev,/INDEPENDENT REVIEWER/);
   assert.doesNotMatch(rev,/powershell -NoProfile/i);
   assert.match(buildBrief(req,plan().stages[0],null),/powershell -NoProfile/i);
+});
+test("lead plan and optimize briefs inject local optimizer roles and strip internal ids",()=>{
+  const opt=plan({mode:"optimize"}).optimizer;
+  const pb=buildLeadPlanBrief({...req,mode:"optimize"},opt,4);
+  assert.match(pb,/LOCAL OPTIMIZATION LEAD \(PLANNING PHASE\)/);
+  assert.match(pb,/"maxSubtasks":4/);
+  const ob=buildLeadOptimizeBrief({...req,mode:"optimize"},opt,"split module",[{chain:0,tier:"flash",family:"deepseek",model:{instanceId:"secret-dsh"},thread:"th-hidden",result:{summary:"sub done"}}]);
+  assert.match(ob,/LOCAL OPTIMIZATION LEAD \(OPTIMIZATION & INTEGRATION PHASE\)/);
+  assert.match(ob,/split module/);
+  assert.match(ob,/"summary":"sub done"/);
+  assert.doesNotMatch(ob,/secret-dsh/);
+  assert.doesNotMatch(ob,/th-hidden/);
 });
 test("documentation role injection",()=>assert.match(buildBrief({...req,mode:"docs",route:"docs"},plan({mode:"docs",route:"docs"}).stages[0],null),/DOCUMENTATION WORKER/));
 test("digest brief embeds reports and strips internal model/thread metadata",()=>{

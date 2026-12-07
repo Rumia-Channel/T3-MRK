@@ -19,7 +19,11 @@ const pruneOld=args.includes("--prune-old");
 const read=p=>readFileSync(join(root,p),"utf8");
 
 const targets=[{path:join(dir,"t3-mrk.ts"),data:read("src/core.mjs")+"\n"+read("src/workflow.ts"),kind:"workflow"}];
-for(const skill of skillDirs)targets.push({path:join(skill,"t3-mrk","SKILL.md"),data:read("skills/t3-mrk/SKILL.md").replaceAll("MRK_ROOT_PLACEHOLDER",()=>root),kind:"skill"});
+for(const skill of skillDirs){
+  for(const name of ["t3-mrk","t3-mrk-ex"]){
+    targets.push({path:join(skill,name,"SKILL.md"),data:read("skills/"+name+"/SKILL.md").replaceAll("MRK_ROOT_PLACEHOLDER",()=>root),kind:"skill"});
+  }
+}
 const config=join(root,"config.json");
 if(!existsSync(config))targets.push({path:config,data:read("config.example.json"),kind:"config"});
 

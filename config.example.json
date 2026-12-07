@@ -3,9 +3,16 @@
   "enabled": true,
   "maxAttempts": 4,
   "coordinator": "neon",
+  "architect": "carbon",
+  "optimizer": "neon",
   "reporter": "swe",
   "disabled": [],
   "models": {
+    "carbon": {
+      "instanceId": "REPLACE_ANTIGRAVITY",
+      "model": "REPLACE_CARBON_MODEL_ID",
+      "family": "gemini"
+    },
     "neon": {
       "instanceId": "REPLACE_ANTIGRAVITY",
       "model": "REPLACE_NEON_MODEL_ID",
@@ -72,6 +79,7 @@
   },
   "advisors": {
     "standard": "swe",
-    "extreme": "astra"
+    "extreme": "astra",
+    "architect": "carbon"
   }
 }
