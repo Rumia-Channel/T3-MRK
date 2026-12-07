@@ -13,7 +13,7 @@ const Advice = Schema.Struct({
   uncertainties: Schema.Array(Schema.String)
 });
 export default workflow("t3-mrk", {
-  version: 11, concurrency: 8, resumeAfter: [],
+  version: 12, concurrency: 8, resumeAfter: [],
   payload: Schema.Struct({config:Schema.Json,request:Schema.Json})
 }, Effect.fn(function* (payload) {
   const req = payload.request;
@@ -23,9 +23,13 @@ export default workflow("t3-mrk", {
   yield* title("MRK: "+req.mode+" "+req.task.slice(0,120));
   const finish=function*(result){
     if(plan.reporter&&req.digest!==false&&result.attempts.length){
-      const a=yield* agent.try("digest",{project:req.project,model:plan.reporter.model,workspace:{type:"root"},brief:buildDigestBrief(result.status,result.reason,result.attempts),timeout:"30 minutes",title:"MRK digest / "+plan.reporter.id,returns:Outcome});
+      if(canDirectDigest(result.attempts)){
+        const v=result.attempts[0].result;
+        return {...result,digest:{status:v.status,summary:v.summary,evidence:v.evidence,remaining:v.remaining,changedFiles:v.changedFiles},digestThread:null,digestMode:"direct"};
+      }
+      const a=yield* agent.try("digest",{project:req.project,model:plan.reporter.model,workspace:{type:"root"},brief:buildDigestBrief(result.status,result.reason,result.attempts),timeout:"15 minutes",title:"MRK digest / "+plan.reporter.id,returns:Outcome});
       const v=a.outcome==="done"?a.value:null;
-      if(v&&nonblank(v.summary)&&validLists(v,["evidence","remaining","changedFiles"]))return {...result,digest:v,digestThread:a.thread??null};
+      if(v&&nonblank(v.summary)&&validLists(v,["evidence","remaining","changedFiles"]))return {...result,digest:v,digestThread:a.thread??null,digestMode:"reporter"};
       return {...result,digest:null};
     }
     return result;
@@ -71,7 +75,7 @@ export default workflow("t3-mrk", {
   });
 
   const chains=parallel
-    ? yield* Effect.all(parts.map((t,ci)=>runChain(ci,t)),{concurrency:parts.length})
+    ? yield* Effect.all(parts.map((t,ci)=>runChain(ci,t)),{concurrency:Math.min(parts.length,plan.maxParallel)})
     : [yield* runChain(0,null)];
 
   const attempts=chains.flatMap(c=>c.attempts);

@@ -1,21 +1,33 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {makePlan,classify,validAdvice,buildBrief,buildDigestBrief,compactResult} from "../src/core.mjs";
+import {makePlan,classify,validAdvice,canDirectDigest,buildBrief,buildDigestBrief,compactResult,sliceResult,safeJsonArg} from "../src/core.mjs";
 const c=JSON.parse(readFileSync(new URL("../config.example.json",import.meta.url),"utf8"));
 for(const [id,m] of Object.entries(c.models)){m.instanceId=id==="flash"?"dsh":id==="neon"||id==="hydrogen"?"ag":"omp";m.model=id;}
 const req={mode:"execute",route:"routine",project:"p",task:"fix",acceptance:"test",authorized:true,sharedCheckout:true};
 const plan=(r={},cfg=c)=>makePlan(cfg,{...req,...r});
 test("ordered routine",()=>assert.deepEqual(plan().stages.map(s=>s.id),["flash","swe","sol","astra"]));
 test("compactResult strips attempts but keeps digest and chains",()=>{
-  const show={run:{status:"completed",version:11,idempotencyKey:"k",result:{status:"candidate",reason:"r",attempts:[{tier:"flash",result:{summary:"x".repeat(5000)}}],chains:[{chain:0,outcome:"candidate"}],digest:{summary:"d",evidence:["e"],remaining:[],changedFiles:[]},skipped:[]}}};
+  const show={run:{runId:"r-1",status:"completed",version:12,idempotencyKey:"k",result:{status:"candidate",reason:"r",attempts:[{tier:"flash",result:{summary:"x".repeat(5000)}}],chains:[{chain:0,outcome:"candidate"}],digest:{summary:"d",evidence:["e"],remaining:[],changedFiles:[]},skipped:[]}}};
   const out=compactResult(show);
+  assert.equal(out.runId,"r-1");
   assert.equal(out.status,"completed");
   assert.equal(out.attemptCount,1);
   assert.equal(out.result.attempts,undefined);
+  assert.equal(out.attemptBriefs,undefined);
   assert.equal(out.result.digest.summary,"d");
   assert.deepEqual(out.result.chains,[{chain:0,outcome:"candidate"}]);
   assert.ok(JSON.stringify(out).length<2000);
+});
+test("compactResult provides bounded attemptBriefs when digest is absent or null",()=>{
+  const show={run:{status:"completed",version:12,idempotencyKey:"k",result:{status:"candidate",reason:"r",digest:null,attempts:[{chain:0,tier:"flash",result:{status:"complete",summary:"s".repeat(900),evidence:["e1","e2"],remaining:[],changedFiles:["src/a.mjs"]}}],skipped:[]}}};
+  const out=compactResult(show);
+  assert.equal(out.attemptCount,1);
+  assert.equal(out.attemptBriefs.length,1);
+  assert.equal(out.attemptBriefs[0].tier,"flash");
+  assert.equal(out.attemptBriefs[0].evidenceCount,2);
+  assert.deepEqual(out.attemptBriefs[0].changedFiles,["src/a.mjs"]);
+  assert.equal(out.attemptBriefs[0].summary.length,601);
 });
 test("compactResult tolerates string results and missing result",()=>{
   assert.equal(compactResult({run:{status:"waiting",result:null}}).result,null);
@@ -23,9 +35,40 @@ test("compactResult tolerates string results and missing result",()=>{
   assert.equal(embedded.attemptCount,2);
   assert.equal(compactResult({status:"running"}).status,"running");
 });
+test("sliceResult extracts single attempt and parallel chain",()=>{
+  const show={run:{runId:"r-2",status:"completed",result:{status:"candidate",chains:[{chain:0,outcome:"candidate"},{chain:1,outcome:"candidate"}],attempts:[{chain:0,tier:"flash",result:{summary:"first"}},{chain:1,tier:"swe",result:{summary:"second"}}]}}};
+  assert.equal(sliceResult(show,{attempt:0}).attempt.tier,"flash");
+  assert.equal(sliceResult(show,{attempt:-1}).attempt.tier,"swe");
+  const ch=sliceResult(show,{chain:1});
+  assert.equal(ch.chainSummary.outcome,"candidate");
+  assert.equal(ch.attempts.length,1);
+  assert.equal(ch.attempts[0].tier,"swe");
+  assert.throws(()=>sliceResult(show,{attempt:5}));
+  assert.throws(()=>sliceResult(show,{chain:9}));
+});
+test("canDirectDigest only accepts compact single valid attempt",()=>{
+  const base={status:"complete",summary:"done",evidence:["ok"],remaining:[],changedFiles:["a.js"]};
+  assert.equal(canDirectDigest([{tier:"flash",result:base}]),true);
+  assert.equal(canDirectDigest([{tier:"flash",result:base},{tier:"swe",result:base}]),false);
+  assert.equal(canDirectDigest([{tier:"flash",result:{...base,summary:"x".repeat(4000)}}]),false);
+  assert.equal(canDirectDigest([{tier:"flash",result:{...base,evidence:Array.from({length:13},(_,i)=>"e"+i)}}]),false);
+  assert.equal(canDirectDigest([{tier:"flash",result:{...base,summary:" "}}]),false);
+});
+test("safeJsonArg escapes batch metacharacters losslessly",()=>{
+  const payload={task:'fix %TEMP% & echo "hi" | findstr ^foo! <in >out\n日本語',ok:true};
+  const encoded=safeJsonArg(payload);
+  assert.doesNotMatch(encoded,/[%&|<>^!]/);
+  assert.deepEqual(JSON.parse(encoded),payload);
+});
 test("complex starts SWE",()=>assert.equal(plan({route:"complex"}).stages[0].id,"swe"));
 test("hard starts Sol",()=>assert.equal(plan({route:"hard"}).stages[0].id,"sol"));
 test("max attempts",()=>assert.equal(plan({}, {...c,maxAttempts:1}).stages.length,1));
+test("maxParallel validated and defaulted",()=>{
+  assert.equal(plan().maxParallel,8);
+  assert.equal(plan({}, {...c,maxParallel:4}).maxParallel,4);
+  assert.throws(()=>plan({}, {...c,maxParallel:0}));
+  assert.throws(()=>plan({}, {...c,maxParallel:1.5}));
+});
 test("disabled skips stage",()=>assert.equal(plan({}, {...c,disabled:["flash"]}).stages[0].id,"swe"));
 test("blank disabled model rejected",()=>assert.throws(()=>plan({}, {...c,disabled:[" "]})));
 test("requires authorization",()=>assert.throws(()=>plan({authorized:false})));
@@ -100,7 +143,7 @@ test("invalid context rejected",()=>assert.throws(()=>plan({context:1})));
 const advice={recommendation:"use x",rationale:"fits",risks:["risk"],nextSteps:["step"],uncertainties:[]};
 test("valid advice accepted",()=>assert.equal(validAdvice(advice),true));
 test("blank advice field rejected",()=>assert.equal(validAdvice({...advice,risks:[" "]}),false));
-test("missing advice array rejected",()=>assert.equal(validAdvice({recommendation:"x",rationale:"y"}),false));
+test("missing advice array rejected",()=>assert.equal(validAdvice({...advice,uncertainties:null}),false));
 const ok={status:"complete",summary:"fixed",evidence:["test passed"],remaining:[],changedFiles:["a"]};
 test("candidate only",()=>assert.equal(classify(ok),"candidate"));
 test("remaining escalates",()=>assert.equal(classify({...ok,remaining:["fix"]}),"escalate"));
@@ -117,13 +160,23 @@ test("parallel brief includes scope confinement and overall task",()=>{
 });
 test("serial brief has no parallel note",()=>assert.doesNotMatch(buildBrief(req,plan().stages[0],null),/parallel worker/));
 test("huge report still accepted",()=>assert.equal(classify({...ok,summary:"x".repeat(200000),evidence:["y".repeat(50000)]}),"candidate"));
-test("advisor role injection",()=>assert.match(buildBrief({...req,mode:"consult"},plan().stages[0],null),/STRATEGIC ADVISOR/));
+test("advisor and reviewer omit shell command rules",()=>{
+  const adv=buildBrief({...req,mode:"consult"},plan().stages[0],null);
+  assert.match(adv,/STRATEGIC ADVISOR/);
+  assert.doesNotMatch(adv,/powershell -NoProfile/i);
+  const rev=buildBrief({...req,mode:"review",implementerFamily:"openai"},plan({mode:"review",implementerFamily:"openai"}).stages[0],null);
+  assert.match(rev,/INDEPENDENT REVIEWER/);
+  assert.doesNotMatch(rev,/powershell -NoProfile/i);
+  assert.match(buildBrief(req,plan().stages[0],null),/powershell -NoProfile/i);
+});
 test("documentation role injection",()=>assert.match(buildBrief({...req,mode:"docs",route:"docs"},plan({mode:"docs",route:"docs"}).stages[0],null),/DOCUMENTATION WORKER/));
-test("digest brief embeds reports and role",()=>{
-  const b=buildDigestBrief("candidate","verify",[{tier:"flash",result:{summary:"s"}}]);
+test("digest brief embeds reports and strips internal model/thread metadata",()=>{
+  const b=buildDigestBrief("candidate","verify",[{chain:0,tier:"flash",family:"deepseek",model:{instanceId:"secret-inst",model:"m"},thread:"t-uuid",result:{summary:"s"}}]);
   assert.match(b,/DIGEST REPORTER/);
   assert.match(b,/"summary":"s"/);
   assert.match(b,/candidate/);
+  assert.doesNotMatch(b,/secret-inst/);
+  assert.doesNotMatch(b,/t-uuid/);
 });
 test("read-only investigation role injection",()=>assert.match(buildBrief({...req,readOnly:true},plan({readOnly:true}).stages[0],null),/READ-ONLY INVESTIGATOR/));
 test("implementation role remains default",()=>assert.match(buildBrief(req,plan().stages[0],null),/IMPLEMENTATION WORKER/));

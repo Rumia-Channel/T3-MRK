@@ -1,4 +1,4 @@
-import {readFileSync,writeFileSync,copyFileSync,mkdirSync,existsSync} from "node:fs";
+import {readFileSync,writeFileSync,copyFileSync,mkdirSync,readdirSync,rmSync,existsSync} from "node:fs";
 import {resolve,dirname,join} from "node:path";
 import {homedir} from "node:os";
 import {fileURLToPath} from "node:url";
@@ -15,6 +15,7 @@ const dir=resolve(option("--workflow-dir")??(configuredDir?.trim()?configuredDir
 const skillDirs=new Set(options("--skill-dir").map(x=>resolve(x)));
 if(args.includes("--provider-skills"))for(const x of [join(homedir(),".agents","skills"),join(homedir(),".gemini","config","skills")])skillDirs.add(x);
 const apply=args.includes("--apply");
+const pruneOld=args.includes("--prune-old");
 const read=p=>readFileSync(join(root,p),"utf8");
 
 const targets=[{path:join(dir,"t3-mrk.ts"),data:read("src/core.mjs")+"\n"+read("src/workflow.ts"),kind:"workflow"}];
@@ -62,22 +63,31 @@ for(const t of targets){
   problems.push(t.path+": existing file differs; refusing to overwrite");
 }
 
+const preservedExisting=existsSync(dir)?readdirSync(dir).filter(x=>/^t3-mrk-v\d+\.ts$/.test(x)).map(x=>join(dir,x)):[];
+const newlyPreserved=new Set(plans.filter(p=>p.preserve).map(p=>p.preserve));
+const prunable=pruneOld?preservedExisting.filter(p=>!newlyPreserved.has(p)):[];
+
 for(const p of plans){
   if(p.action==="create")console.log("CREATE",p.path);
   else if(p.action==="keep")console.log("KEEP",p.path);
   else if(p.action==="update")console.log("UPDATE",p.path,"(backup:",p.backup+")");
   else if(p.action==="replace")console.log("PRESERVE",p.path,"->",p.preserve,"then REPLACE");
 }
+for(const p of prunable)console.log("PRUNE",p);
 if(problems.length){
   for(const x of problems)console.error("REFUSE",x);
   console.error("Nothing written.");
   process.exit(1);
 }
-if(apply)for(const p of plans){
-  if(p.action==="keep")continue;
-  mkdirSync(dirname(p.path),{recursive:true});
-  if(p.action==="update")copyFileSync(p.path,p.backup);
-  if(p.action==="replace"&&!existsSync(p.preserve))copyFileSync(p.path,p.preserve);
-  writeFileSync(p.path,p.data);
+if(apply){
+  for(const p of plans){
+    if(p.action==="keep")continue;
+    mkdirSync(dirname(p.path),{recursive:true});
+    if(p.action==="update")copyFileSync(p.path,p.backup);
+    if(p.action==="replace"&&!existsSync(p.preserve))copyFileSync(p.path,p.preserve);
+    writeFileSync(p.path,p.data);
+  }
+  for(const p of prunable)rmSync(p,{force:true});
 }
+if(!pruneOld&&preservedExisting.length)console.log("NOTE",preservedExisting.length,"preserved t3-mrk-v*.ts file(s) present; pass --prune-old once all older runs have finished.");
 console.log(apply?"Installed. Enable T3 Workflows in Settings > Labs.":"Preview only; add --apply.");
