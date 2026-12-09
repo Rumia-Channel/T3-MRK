@@ -1,0 +1,140 @@
+{
+  "version": 1,
+  "enabled": true,
+  "maxAttempts": 2,
+  "maxParallel": 8,
+  "coordinator": "glm",
+  "architect": "glm",
+  "optimizer": "glm",
+  "reporter": null,
+  "disabled": [],
+  "models": {
+    "glm": {
+      "instanceId": "acpRegistry_deepseek_harness",
+      "model": "[\"mistral-vibe\",\"zai-glm-5-3\"]",
+      "family": "glm",
+      "options": [
+        {
+          "id": "reasoning_effort",
+          "value": "max"
+        }
+      ]
+    },
+    "glm_omp": {
+      "instanceId": "acpRegistry_oh_my_pi",
+      "model": "mistral/zai-glm-5-3",
+      "family": "glm",
+      "options": [
+        {
+          "id": "thinking",
+          "value": "max"
+        }
+      ]
+    },
+    "flash": {
+      "instanceId": "acpRegistry_deepseek_harness",
+      "model": "[\"mistral-vibe\",\"deepseek-v4-1-flash-1017\"]",
+      "family": "deepseek",
+      "options": [
+        {
+          "id": "reasoning_effort",
+          "value": "max"
+        }
+      ]
+    },
+    "swe": {
+      "instanceId": "acpRegistry_oh_my_pi",
+      "model": "devin/swe-2-1",
+      "family": "devin",
+      "options": [
+        {
+          "id": "thinking",
+          "value": "max"
+        }
+      ]
+    },
+    "neon": {
+      "instanceId": "antigravity",
+      "model": "gemini-4-neon",
+      "family": "gemini"
+    },
+    "carbon": {
+      "instanceId": "antigravity",
+      "model": "gemini-4-carbon",
+      "family": "gemini"
+    },
+    "sol": {
+      "instanceId": "acpRegistry_oh_my_pi",
+      "model": "openai-codex/gpt-6.2-sol",
+      "family": "openai"
+    },
+    "astra": {
+      "instanceId": "acpRegistry_oh_my_pi",
+      "model": "openai-codex/gpt-6.2-astra",
+      "family": "openai"
+    }
+  },
+  "routes": {
+    "routine": [
+      "flash",
+      "glm"
+    ],
+    "flash": [
+      "flash"
+    ],
+    "glm": [
+      "glm"
+    ],
+    "glm-omp": [
+      "glm_omp"
+    ],
+    "swe": [
+      "swe"
+    ],
+    "complex": [
+      "swe"
+    ],
+    "docs": [
+      "flash",
+      "glm"
+    ],
+    "docs-advanced": [
+      "glm"
+    ],
+    "review": [
+      "glm",
+      "flash",
+      "swe"
+    ],
+    "gate-planning": [
+      "neon"
+    ],
+    "gate-rescue": [
+      "sol"
+    ],
+    "gate-research": [
+      "sol"
+    ],
+    "gate-review": [
+      "neon",
+      "sol"
+    ],
+    "gate-review-neon": [
+      "neon"
+    ],
+    "gate-review-sol": [
+      "sol"
+    ],
+    "gate-extreme": [
+      "astra"
+    ]
+  },
+  "advisors": {
+    "standard": "glm",
+    "swe": "swe",
+    "gate-planning": "neon",
+    "gate-research": "sol",
+    "architect": "carbon",
+    "extreme": "astra"
+  }
+}

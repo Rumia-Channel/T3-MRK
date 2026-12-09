@@ -13,8 +13,8 @@ export function makePlan(config,req){
   if(!Number.isInteger(config.maxAttempts)||config.maxAttempts<1||!config.models||!config.routes||!config.advisors||!Array.isArray(config.disabled)||config.disabled.some(x=>!nonblank(x)))throw Error("invalid config");
   if(config.maxParallel!==undefined&&(!Number.isInteger(config.maxParallel)||config.maxParallel<1))throw Error("invalid maxParallel");
   if(config.optimizer!==undefined&&(!nonblank(config.optimizer)||!Object.hasOwn(config.models,config.optimizer)))throw Error("unknown optimizer role");
-  const routeKey=req.mode==="optimize"&&req.route===undefined?"routine":req.route;
-  const route=req.mode==="consult"?[Object.hasOwn(config.advisors,req.profile)?config.advisors[req.profile]:null]:req.mode==="review"?config.routes.review:Object.hasOwn(config.routes,routeKey)?config.routes[routeKey]:null;
+  const routeKey=req.mode==="review"?(req.profile??"review"):req.mode==="optimize"&&req.route===undefined?"routine":req.route;
+  const route=req.mode==="consult"?[Object.hasOwn(config.advisors,req.profile)?config.advisors[req.profile]:null]:Object.hasOwn(config.routes,routeKey)?config.routes[routeKey]:null;
   if(!Array.isArray(route)||!route.length||route.some(x=>!nonblank(x)||!Object.hasOwn(config.models,x)))throw Error("unknown route/profile or role");
   if(req.mode==="review"&&!nonblank(req.implementerFamily))throw Error("implementerFamily required for review");
   const resolveTarget=id=>{
@@ -36,22 +36,24 @@ export function makePlan(config,req){
   const limit=req.mode==="consult"||req.mode==="review"?1:config.maxAttempts;
   const omitted=stages.slice(limit).map(s=>({id:s.id,reason:req.mode==="consult"||req.mode==="review"?"single stage mode":"attempt limit"}));
   let reporter=null;
-  if(config.reporter!==undefined){
+  if(config.reporter!==undefined&&config.reporter!==null){
     if(!nonblank(config.reporter)||!Object.hasOwn(config.models,config.reporter))throw Error("unknown reporter role");
     if(!config.disabled.includes(config.reporter))reporter={id:config.reporter,...resolveTarget(config.reporter)};
   }
   let optimizer=null;
+  let architect=null;
   if(req.mode==="optimize"){
     const optId=config.optimizer??(Object.hasOwn(config.models,"neon")?"neon":null);
     if(!optId)throw Error("optimizer role required for optimize mode");
     if(config.disabled.includes(optId))skipped.push({id:optId,reason:"disabled optimizer"});
     else optimizer={id:optId,...resolveTarget(optId)};
+    architect=nonblank(config.architect)?config.architect:nonblank(config.coordinator)?config.coordinator:null;
   }
   return {
     stages:stages.slice(0,limit),
     skipped:skipped.concat(omitted),
     reporter,
-    ...(req.mode==="optimize"?{optimizer}:{}),
+    ...(req.mode==="optimize"?{optimizer,architect}:{}),
     maxParallel:config.maxParallel??8
   };
 }
@@ -168,7 +170,7 @@ const SHELL_RULES=" On Windows checkouts, use PowerShell (powershell -NoProfile 
 export function buildBrief(req,stage,handoff,parallel){
   const noDelegate=" Do not delegate.";
   const shell=req.mode==="execute"||req.mode==="optimize"||req.mode==="docs"?SHELL_RULES:"";
-  const executeRole=req.readOnly===true?"READ-ONLY INVESTIGATOR: inspect actual project files, prior edits, tests, logs and diffs as needed; do not edit, create, delete, commit, push, install dependencies, run formatters or otherwise mutate the checkout. Prefer reading; run only clearly non-mutating inspection commands. Identify concrete findings with file/line or command evidence. Report exact commands and observations; changedFiles must stay empty. Use remaining only for investigation work you could not finish. Complete requires evidence and no remaining acceptance failures.":"IMPLEMENTATION WORKER: inspect actual project files and prior edits, preserve unrelated work, perform only bounded task, run relevant tests. Report exact commands and observations. Use retry only for technical unresolved work; blocked for permission, missing requirements, external limitations or unsafe conditions. Complete requires evidence and no remaining acceptance failures.";
+  const executeRole=req.readOnly===true?"READ-ONLY INVESTIGATOR: inspect actual project files, prior edits, tests, logs and diffs as needed; do not edit, create, delete, commit, push, install dependencies, run formatters or otherwise mutate the checkout. Prefer reading; run only clearly non-mutating inspection commands. Identify concrete findings with file/line, primary-source references, and exact command observations in evidence; changedFiles must stay empty. Use remaining only for investigation work you could not finish. Complete requires evidence and no remaining acceptance failures.":"IMPLEMENTATION WORKER: inspect actual project files and prior edits, preserve unrelated work, perform only bounded task, run relevant tests. Report concise summary plus exact file/line citations, primary-source references, relevant diff details, and actual test commands/results in evidence. Use retry only for technical unresolved work; blocked for permission, missing requirements, external limitations or unsafe conditions. Complete requires evidence and no remaining acceptance failures.";
   const role=req.mode==="consult"?"STRATEGIC ADVISOR: advise only. Do not read files, run commands or edit. Challenge assumptions, compare alternatives, state risks and uncertainty. The parent decides.":req.mode==="review"?"INDEPENDENT REVIEWER: read relevant diffs and files; do not edit or run commands. Identify concrete findings and put them in evidence. Use remaining only for review work you could not finish. Complete means the review was performed, not that the implementation passed.":req.mode==="docs"?"DOCUMENTATION WORKER: inspect actual project files, existing documentation and prior edits; preserve unrelated work; write or update only the bounded documentation. Match the project's style, audience, terminology and citation requirements. Do not change implementation code unless the task explicitly requires it. Run relevant documentation checks or inspect rendered output when available. Report exact commands and observations. Use retry only for technical unresolved work; blocked for permission, missing requirements, external limitations or unsafe conditions. Complete requires evidence and no remaining acceptance failures.":executeRole;
   const parallelNote=parallel?"You are parallel worker "+parallel.index+" of "+parallel.total+" in one run, handling one independent subtask. Other workers are inspecting or editing the same checkout concurrently. Confine every read, write and command strictly to your own subtask scope. Never revert, overwrite, delete or reformat anything outside it -- it may belong to another worker. The overall task is: "+parallel.overallTask:null;
   const assignment={
@@ -181,7 +183,7 @@ export function buildBrief(req,stage,handoff,parallel){
   return [BASE_CHILD_RULES+noDelegate+shell,role,parallelNote,"Assigned logical model tier: "+stage.id,"Assignment data (JSON):",JSON.stringify(assignment)].filter(x=>x!==null).join("\n\n");
 }
 
-export function buildLeadPlanBrief(req,optimizer,maxParallel){
+export function buildLeadPlanBrief(req,optimizer,maxParallel,meta={}){
   const assignment={
     task:req.task,
     acceptance:req.acceptance,
@@ -189,7 +191,10 @@ export function buildLeadPlanBrief(req,optimizer,maxParallel){
     readOnly:req.readOnly===true,
     maxSubtasks:maxParallel
   };
-  const role="LOCAL OPTIMIZATION LEAD (PLANNING PHASE): you operate under the Global Architect (Gemini 4 Carbon) and command subordinate workers (DeepSeek Flash -> SWE -> Sol/Astra) through this workflow's structured output. Inspect the bounded target files/module in read-only fashion right now; do NOT edit files in this planning step. Design a sharp local optimization plan (localPlan). Choose status='delegate' to dispatch 1.."+maxParallel+" self-contained, parallel subordinate subtasks (each specifying exact target files, concrete actions, and required evidence). Subordinates share one root checkout: when subordinateReadOnly=false, subtasks MUST touch strictly disjoint files and concerns; if edits touch coupled lines in one file, either keep subordinateReadOnly=true so subordinates gather concrete analysis/measurements for you to apply in Phase 3, or choose status='direct' (with empty subtasks) to execute the optimization directly in Phase 3. If Assignment readOnly=true, subordinateReadOnly MUST be true. Choose status='blocked' only for missing permissions, unsafe conditions, or architectural contradictions that require the Global Architect.";
+  const archLabel=nonblank(meta?.architect)?"the Global Architect ("+meta.architect+")":"the Global Architect";
+  const stageIds=Array.isArray(meta?.stages)?meta.stages.map(s=>typeof s==="string"?s:s?.id).filter(nonblank):[];
+  const subLabel=stageIds.length?"subordinate workers ("+stageIds.join(" -> ")+")":"configured subordinate workers";
+  const role="LOCAL OPTIMIZATION LEAD (PLANNING PHASE): you operate under "+archLabel+" and command "+subLabel+" through this workflow's structured output. Inspect the bounded target files/module in read-only fashion right now; do NOT edit files in this planning step. Design a sharp local optimization plan (localPlan). Choose status='delegate' to dispatch 1.."+maxParallel+" self-contained, parallel subordinate subtasks (each specifying exact target files, concrete actions, and required evidence). Subordinates share one root checkout: when subordinateReadOnly=false, subtasks MUST touch strictly disjoint files and concerns; if edits touch coupled lines in one file, either keep subordinateReadOnly=true so subordinates gather concrete analysis/measurements for you to apply in Phase 3, or choose status='direct' (with empty subtasks) to execute the optimization directly in Phase 3. If Assignment readOnly=true, subordinateReadOnly MUST be true. Choose status='blocked' only for missing permissions, unsafe conditions, or architectural contradictions that require the Global Architect.";
   return [BASE_CHILD_RULES+" Do not invoke external workflows; express delegation solely via subtasks in your structured output."+SHELL_RULES,role,"Assigned optimizer tier: "+optimizer.id,"Assignment data (JSON):",JSON.stringify(assignment)].join("\n\n");
 }
 

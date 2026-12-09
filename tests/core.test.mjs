@@ -107,9 +107,18 @@ test("no advisor fallback",()=>assert.equal(plan({mode:"consult",profile:"standa
 test("docs starts Hydrogen",()=>assert.deepEqual(plan({mode:"docs",route:"docs"}).stages.map(s=>s.id),["hydrogen","neon"]));
 test("advanced docs uses Neon",()=>assert.deepEqual(plan({mode:"docs",route:"docs-advanced"}).stages.map(s=>s.id),["neon"]));
 test("reporter resolves swe",()=>assert.equal(plan().reporter.id,"swe"));
-test("unknown reporter rejected",()=>assert.throws(()=>plan({}, {...c,reporter:"missing"})));
+test("unknown reporter rejected",()=>{
+  assert.throws(()=>plan({}, {...c,reporter:"missing"}));
+  assert.throws(()=>plan({}, {...c,reporter:""}));
+  assert.throws(()=>plan({}, {...c,reporter:false}));
+});
 test("disabled reporter skipped",()=>assert.equal(plan({}, {...c,disabled:["swe"]}).reporter,null));
-test("absent reporter stays null",()=>{const cfg={...c};delete cfg.reporter;assert.equal(plan({},cfg).reporter,null);});
+test("absent or null reporter stays null",()=>{
+  const cfg={...c};
+  delete cfg.reporter;
+  assert.equal(plan({},cfg).reporter,null);
+  assert.equal(plan({}, {...c,reporter:null}).reporter,null);
+});
 test("docs requires acceptance",()=>assert.throws(()=>plan({mode:"docs",route:"docs",acceptance:undefined})));
 test("docs requires checkout approval",()=>assert.throws(()=>plan({mode:"docs",route:"docs",sharedCheckout:false})));
 test("review different lineage",()=>assert.equal(plan({mode:"review",implementerFamily:"openai"}).stages[0].id,"swe"));
@@ -199,11 +208,16 @@ test("advisor and reviewer omit shell command rules",()=>{
   assert.doesNotMatch(rev,/powershell -NoProfile/i);
   assert.match(buildBrief(req,plan().stages[0],null),/powershell -NoProfile/i);
 });
-test("lead plan and optimize briefs inject local optimizer roles and strip internal ids",()=>{
-  const opt=plan({mode:"optimize"}).optimizer;
-  const pb=buildLeadPlanBrief({...req,mode:"optimize"},opt,4);
-  assert.match(pb,/LOCAL OPTIMIZATION LEAD \(PLANNING PHASE\)/);
-  assert.match(pb,/"maxSubtasks":4/);
+test("lead plan and optimize briefs inject local optimizer roles, align with configured tiers, and strip internal ids",()=>{
+  const optPlan=plan({mode:"optimize"});
+  const opt=optPlan.optimizer;
+  const pbDefault=buildLeadPlanBrief({...req,mode:"optimize"},opt,4);
+  assert.match(pbDefault,/LOCAL OPTIMIZATION LEAD \(PLANNING PHASE\)/);
+  assert.match(pbDefault,/"maxSubtasks":4/);
+  assert.doesNotMatch(pbDefault,/Gemini 4 Carbon|DeepSeek Flash|Sol\/Astra/);
+  const pbConfigured=buildLeadPlanBrief({...req,mode:"optimize"},opt,4,{architect:optPlan.architect,stages:optPlan.stages});
+  assert.match(pbConfigured,/Global Architect \(carbon\)/);
+  assert.match(pbConfigured,/subordinate workers \(flash -> swe -> sol -> astra\)/);
   const ob=buildLeadOptimizeBrief({...req,mode:"optimize"},opt,"split module",[{chain:0,tier:"flash",family:"deepseek",model:{instanceId:"secret-dsh"},thread:"th-hidden",result:{summary:"sub done"}}]);
   assert.match(ob,/LOCAL OPTIMIZATION LEAD \(OPTIMIZATION & INTEGRATION PHASE\)/);
   assert.match(ob,/split module/);
@@ -223,3 +237,74 @@ test("digest brief embeds reports and strips internal model/thread metadata",()=
 test("read-only investigation role injection",()=>assert.match(buildBrief({...req,readOnly:true},plan({readOnly:true}).stages[0],null),/READ-ONLY INVESTIGATOR/));
 test("implementation role remains default",()=>assert.match(buildBrief(req,plan().stages[0],null),/IMPLEMENTATION WORKER/));
 test("handoff",()=>assert.match(buildBrief(req,plan().stages[0],{summary:"previous"}),/previous/));
+
+const cheap=JSON.parse(readFileSync(new URL("../config.cheap.example.json",import.meta.url),"utf8"));
+const cheapPlan=(r={},cfg=cheap)=>makePlan(cfg,{...req,...r});
+test("cheap profile disables reporter, fixes Max options, separates SWE from bulk routine, and avoids Google/OpenAI on normal paths",()=>{
+  const routinePlan=cheapPlan({route:"routine",subtasks:["part a","part b"]});
+  assert.equal(routinePlan.reporter,null);
+  assert.deepEqual(routinePlan.stages.map(s=>s.id),["flash","glm"]);
+  assert.equal(routinePlan.stages.some(s=>s.id==="swe"),false);
+  assert.deepEqual(routinePlan.stages[0].model.options,[{id:"reasoning_effort",value:"max"}]);
+  assert.deepEqual(routinePlan.stages[1].model.options,[{id:"reasoning_effort",value:"max"}]);
+
+  const swePlan=cheapPlan({route:"swe"});
+  assert.deepEqual(swePlan.stages.map(s=>s.id),["swe"]);
+  assert.deepEqual(swePlan.stages[0].model.options,[{id:"thinking",value:"max"}]);
+
+  const glmOmpPlan=cheapPlan({route:"glm-omp"});
+  assert.deepEqual(glmOmpPlan.stages.map(s=>s.id),["glm_omp"]);
+  assert.deepEqual(glmOmpPlan.stages[0].model.options,[{id:"thinking",value:"max"}]);
+
+  const optPlan=cheapPlan({mode:"optimize",route:undefined});
+  assert.equal(optPlan.optimizer.id,"glm");
+  assert.equal(optPlan.architect,"glm");
+  assert.deepEqual(optPlan.optimizer.model.options,[{id:"reasoning_effort",value:"max"}]);
+  assert.deepEqual(optPlan.stages.map(s=>s.id),["flash","glm"]);
+  const cheapLeadBrief=buildLeadPlanBrief({...req,mode:"optimize"},optPlan.optimizer,optPlan.maxParallel,{architect:optPlan.architect,stages:optPlan.stages});
+  assert.match(cheapLeadBrief,/Global Architect \(glm\)/);
+  assert.match(cheapLeadBrief,/subordinate workers \(flash -> glm\)/);
+  assert.doesNotMatch(cheapLeadBrief,/\b(carbon|neon|sol|astra|swe)\b/i);
+
+  const noGates={...cheap,disabled:["neon","carbon","sol","astra"]};
+  for(const normalReq of [
+    {mode:"execute",route:"routine"},
+    {mode:"execute",route:"flash"},
+    {mode:"execute",route:"glm",readOnly:true},
+    {mode:"execute",route:"glm-omp"},
+    {mode:"execute",route:"swe"},
+    {mode:"execute",route:"complex"},
+    {mode:"optimize",route:undefined},
+    {mode:"docs",route:"docs"},
+    {mode:"docs",route:"docs-advanced"},
+    {mode:"consult",profile:"standard"},
+    {mode:"consult",profile:"swe"},
+    {mode:"review",implementerFamily:"deepseek"},
+    {mode:"review",implementerFamily:"glm"},
+    {mode:"review",implementerFamily:"devin"}
+  ]){
+    const p=cheapPlan(normalReq,noGates);
+    assert.ok(p.stages.length>=1,"expected stages for "+JSON.stringify(normalReq));
+    for(const st of p.stages)assert.ok(!["gemini","openai"].includes(st.family),"unexpected gate family "+st.family);
+    if(normalReq.mode==="optimize")assert.equal(p.optimizer.family,"glm");
+  }
+  assert.equal(cheapPlan({mode:"review",implementerFamily:"glm"}).stages[0].id,"flash");
+  assert.equal(cheapPlan({mode:"review",implementerFamily:"deepseek"}).stages[0].id,"glm");
+  assert.equal(cheapPlan({mode:"review",implementerFamily:"devin"}).stages[0].id,"glm");
+});
+test("cheap non-permanent gates preserve consult vs review semantics and lineage checks",()=>{
+  assert.deepEqual(cheapPlan({mode:"consult",profile:"gate-planning"}).stages.map(s=>s.id),["neon"]);
+  assert.deepEqual(cheapPlan({mode:"execute",route:"gate-planning",readOnly:true}).stages.map(s=>s.id),["neon"]);
+  assert.deepEqual(cheapPlan({mode:"execute",route:"gate-rescue"}).stages.map(s=>s.id),["sol"]);
+  assert.deepEqual(cheapPlan({mode:"execute",route:"gate-research",readOnly:true}).stages.map(s=>s.id),["sol"]);
+  assert.deepEqual(cheapPlan({mode:"consult",profile:"architect"}).stages.map(s=>s.id),["carbon"]);
+  assert.deepEqual(cheapPlan({mode:"consult",profile:"extreme"}).stages.map(s=>s.id),["astra"]);
+  assert.deepEqual(cheapPlan({mode:"execute",route:"gate-extreme"}).stages.map(s=>s.id),["astra"]);
+
+  const gateRev=cheapPlan({mode:"review",profile:"gate-review",implementerFamily:"glm"});
+  assert.deepEqual(gateRev.stages.map(s=>s.id),["neon"]);
+  assert.deepEqual(gateRev.skipped,[{id:"sol",reason:"single stage mode"}]);
+  const gateRevSkipGemini=cheapPlan({mode:"review",profile:"gate-review",implementerFamily:"gemini"});
+  assert.deepEqual(gateRevSkipGemini.stages.map(s=>s.id),["sol"]);
+  assert.throws(()=>cheapPlan({mode:"review",profile:"missing-gate",implementerFamily:"glm"}));
+});

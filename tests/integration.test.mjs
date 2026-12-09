@@ -11,7 +11,7 @@ const node=process.execPath;
 
 function copyProject(dest){
   mkdirSync(dest,{recursive:true});
-  for(const p of ["src","bin","skills","config.example.json","install.mjs"])cpSync(join(root,p),join(dest,p),{recursive:true});
+  for(const p of ["src","bin","skills","config.example.json","config.cheap.example.json","install.mjs"])cpSync(join(root,p),join(dest,p),{recursive:true});
 }
 
 function makeTestConfig(){
@@ -43,9 +43,10 @@ test("installer installs both t3-mrk and t3-mrk-ex skills and executes 2-tier an
     const workflowPath=join(workflowDir,"t3-mrk.ts");
     assert.equal(existsSync(workflowPath),true);
     assert.equal(existsSync(join(project,"config.json")),true);
+    assert.equal(existsSync(join(project,"config.cheap.json")),true);
 
     const marker="MRK checkout (absolute path): ";
-    for(const skillName of ["t3-mrk","t3-mrk-ex"]){
+    for(const skillName of ["t3-mrk","t3-mrk-ex","t3-mrk-cheap","t3-mrk-cheap-ex"]){
       const skill=readFileSync(join(skillDir,skillName,"SKILL.md"),"utf8");
       const line=skill.split("\n").find(x=>x.startsWith(marker));
       assert.equal(line!==undefined,true);
@@ -83,7 +84,7 @@ test("installer installs both t3-mrk and t3-mrk-ex skills and executes 2-tier an
       };
       const loaded=await import(pathToFileURL(checkPath).href);
       assert.equal(loaded.default.name,"t3-mrk");
-      assert.equal(loaded.default.options.version,13);
+      assert.equal(loaded.default.options.version,14);
       assert.equal(loaded.default.options.concurrency,8);
 
       const config={...makeTestConfig(),maxParallel:2};
@@ -166,6 +167,68 @@ test("installer installs both t3-mrk and t3-mrk-ex skills and executes 2-tier an
       const directOptRes=driveGen(loaded.default.body({config,request:{...baseReq,mode:"optimize"}}));
       assert.equal(directOptRes.status,"candidate");
       assert.deepEqual(calls.map(c=>c.stepId),["lead-plan","lead-optimize"]);
+
+      // 6) CHEAP & CHEAP-EX workflow execution: propagates Max options, omits reporter LLM, isolates SWE from routine
+      const cheapConfig=JSON.parse(readFileSync(join(project,"config.cheap.json"),"utf8"));
+      calls.length=0;
+      handler=(stepId,spec)=>{
+        if(stepId==="c0-worker-0"){
+          assert.equal(spec.model.instanceId,"acpRegistry_deepseek_harness");
+          assert.deepEqual(spec.model.options,[{id:"reasoning_effort",value:"max"}]);
+          return {outcome:"done",thread:"th-c0-0",value:{status:"retry",summary:"needs deeper analysis",evidence:["partial"],remaining:["edge case"],changedFiles:["src/a.js"]}};
+        }
+        if(stepId==="c0-worker-1"){
+          assert.equal(spec.model.instanceId,"acpRegistry_deepseek_harness");
+          assert.equal(spec.model.model,"[\"mistral-vibe\",\"zai-glm-5-3\"]");
+          assert.deepEqual(spec.model.options,[{id:"reasoning_effort",value:"max"}]);
+          return {outcome:"done",thread:"th-c0-1",value:{status:"retry",summary:"still unresolved",evidence:["log:42"],remaining:["hard bug"],changedFiles:["src/a.js"]}};
+        }
+        throw Error("unexpected step "+stepId+" (must neither escalate to SWE nor call reporter)");
+      };
+      const cheapEscRes=driveGen(loaded.default.body({config:cheapConfig,request:baseReq}));
+      assert.equal(cheapEscRes.status,"exhausted");
+      assert.equal(cheapEscRes.digest,undefined);
+      assert.deepEqual(calls.map(c=>c.stepId),["c0-worker-0","c0-worker-1"]);
+
+      calls.length=0;
+      handler=(stepId,spec)=>{
+        assert.equal(spec.model.instanceId,"acpRegistry_oh_my_pi");
+        assert.equal(spec.model.model,"devin/swe-2-1");
+        assert.deepEqual(spec.model.options,[{id:"thinking",value:"max"}]);
+        return {outcome:"done",thread:"th-swe",value:{status:"complete",summary:"fixed race condition",evidence:["src/race.js:18","npm test pass"],remaining:[],changedFiles:["src/race.js"]}};
+      };
+      const cheapSweRes=driveGen(loaded.default.body({config:cheapConfig,request:{...baseReq,route:"swe"}}));
+      assert.equal(cheapSweRes.status,"candidate");
+      assert.equal(cheapSweRes.digest,undefined);
+      assert.deepEqual(calls.map(c=>c.stepId),["c0-worker-0"]);
+
+      calls.length=0;
+      handler=(stepId,spec)=>{
+        if(stepId==="lead-plan"){
+          assert.equal(spec.model.model,"[\"mistral-vibe\",\"zai-glm-5-3\"]");
+          assert.deepEqual(spec.model.options,[{id:"reasoning_effort",value:"max"}]);
+          assert.match(spec.brief,/Global Architect \(glm\)/);
+          assert.match(spec.brief,/subordinate workers \(flash -> glm\)/);
+          assert.doesNotMatch(spec.brief,/Gemini 4 Carbon|Sol\/Astra/);
+          return {outcome:"done",thread:"th-cplan",value:{status:"delegate",localPlan:"split a and b",subordinateReadOnly:false,subtasks:["part a","part b"]}};
+        }
+        if(stepId==="c0-worker-0"||stepId==="c1-worker-0"){
+          assert.equal(spec.model.model,"[\"mistral-vibe\",\"deepseek-v4-1-flash-1017\"]");
+          assert.deepEqual(spec.model.options,[{id:"reasoning_effort",value:"max"}]);
+          return {outcome:"done",thread:"th-"+stepId,value:{status:"complete",summary:"done "+stepId,evidence:["src/mod.js:10"],remaining:[],changedFiles:["src/"+stepId+".js"]}};
+        }
+        if(stepId==="lead-optimize"){
+          assert.equal(spec.model.model,"[\"mistral-vibe\",\"zai-glm-5-3\"]");
+          assert.deepEqual(spec.model.options,[{id:"reasoning_effort",value:"max"}]);
+          return {outcome:"done",thread:"th-copt",value:{status:"complete",summary:"integrated cleanly",evidence:["npm test ok"],remaining:[],changedFiles:["src/c0-worker-0.js","src/c1-worker-0.js"]}};
+        }
+        throw Error("unexpected step "+stepId);
+      };
+      const cheapOptRes=driveGen(loaded.default.body({config:cheapConfig,request:{...baseReq,mode:"optimize",route:undefined}}));
+      assert.equal(cheapOptRes.status,"candidate");
+      assert.equal(cheapOptRes.digest,undefined);
+      assert.equal(cheapOptRes.leadPlan.tier,"glm");
+      assert.deepEqual(calls.map(c=>c.stepId),["lead-plan","c0-worker-0","c1-worker-0","lead-optimize"]);
     }finally{
       for(const k of keys){
         if(previous[k]===undefined)delete globalThis[k];
@@ -366,6 +429,21 @@ test("CLI plan (including optimize), run --wait, slice flags, timeout, and Windo
     const inspectPlanned=spawnSync(node,[join(root,"bin","mrk.mjs"),"plan",inspectRequestPath],{encoding:"utf8",env:baseEnv});
     assert.equal(inspectPlanned.status,0,inspectPlanned.stderr);
     assert.equal(JSON.parse(inspectPlanned.stdout).stages[0].id,"flash");
+
+    // --config flag overrides MRK_CONFIG (works in both leading and trailing positions) to select config.cheap.example.json
+    const cheapCfgPath=join(root,"config.cheap.example.json");
+    const cheapTrailing=spawnSync(node,[join(root,"bin","mrk.mjs"),"plan",requestPath,"--config",cheapCfgPath],{encoding:"utf8",env:baseEnv});
+    assert.equal(cheapTrailing.status,0,cheapTrailing.stderr);
+    const cheapTrailingPlan=JSON.parse(cheapTrailing.stdout);
+    assert.deepEqual(cheapTrailingPlan.stages.map(s=>s.id),["flash","glm"]);
+    assert.equal(cheapTrailingPlan.reporter,null);
+    assert.deepEqual(cheapTrailingPlan.stages[0].model.options,[{id:"reasoning_effort",value:"max"}]);
+
+    const cheapLeading=spawnSync(node,[join(root,"bin","mrk.mjs"),"--config",cheapCfgPath,"plan",optRequestPath],{encoding:"utf8",env:baseEnv});
+    assert.equal(cheapLeading.status,0,cheapLeading.stderr);
+    const cheapLeadingPlan=JSON.parse(cheapLeading.stdout);
+    assert.equal(cheapLeadingPlan.optimizer.id,"glm");
+    assert.deepEqual(cheapLeadingPlan.stages.map(s=>s.id),["flash","glm"]);
   }finally{
     rmSync(tmp,{recursive:true,force:true});
   }

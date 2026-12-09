@@ -19,7 +19,7 @@ const LeadPlan = Schema.Struct({
   subtasks: Schema.Array(Schema.String)
 });
 export default workflow("t3-mrk", {
-  version: 13, concurrency: 8, resumeAfter: [],
+  version: 14, concurrency: 8, resumeAfter: [],
   payload: Schema.Struct({config:Schema.Json,request:Schema.Json})
 }, Effect.fn(function* (payload) {
   const req = payload.request;
@@ -92,7 +92,7 @@ export default workflow("t3-mrk", {
     if(!subtasks){
       const lp=yield* agent.try("lead-plan",{
         project:req.project, model:plan.optimizer.model, workspace:{type:"root"},
-        brief:buildLeadPlanBrief(req,plan.optimizer,plan.maxParallel),
+        brief:buildLeadPlanBrief(req,plan.optimizer,plan.maxParallel,{architect:plan.architect,stages:plan.stages}),
         timeout:"20 minutes",
         title:"MRK-EX plan / "+plan.optimizer.id,
         returns:LeadPlan

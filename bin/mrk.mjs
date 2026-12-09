@@ -95,16 +95,15 @@ function parseIntFlag(argv,name){
   return n;
 }
 
-function parseTimeoutMinutes(argv,positionalIndex){
+function parseTimeoutMinutes(argv,positionalValue){
   const explicit=flagValue(argv,"--timeout");
   if(explicit!==undefined){
     const n=Number(explicit);
     if(!Number.isFinite(n)||n<=0)throw Error("--timeout requires a positive number of minutes");
     return n;
   }
-  const pos=argv[positionalIndex];
-  if(pos!==undefined&&!pos.startsWith("--")){
-    const n=Number(pos);
+  if(positionalValue!==undefined){
+    const n=Number(positionalValue);
     if(!Number.isFinite(n)||n<=0)throw Error("wait minutes must be a positive number");
     return n;
   }
@@ -142,33 +141,48 @@ function waitLoop(runId,{initial=null,minutes=20,full=false,attempt,chain}={}){
   }
 }
 
-const USAGE="Usage: node bin/mrk.mjs plan|input <request.json> | run <request.json> <unique-key> [--wait] [--timeout <min>] [--full] | result <run-id> [--full|--attempt <n>|--chain <n>] | wait <run-id> [minutes] [--timeout <min>] [--full|--attempt <n>|--chain <n>]";
+const USAGE="Usage: node bin/mrk.mjs [--config <config.json>] plan|input <request.json> | run <request.json> <unique-key> [--wait] [--timeout <min>] [--full] | result <run-id> [--full|--attempt <n>|--chain <n>] | wait <run-id> [minutes] [--timeout <min>] [--full|--attempt <n>|--chain <n>]";
+
+const VALUE_FLAGS=new Set(["--config","--timeout","--attempt","--chain"]);
+const BOOL_FLAGS=new Set(["--wait","--full"]);
 
 try{
   const argv=process.argv.slice(2);
-  const [command,file,key]=argv;
   const full=argv.includes("--full");
   const attempt=parseIntFlag(argv,"--attempt");
   const chain=parseIntFlag(argv,"--chain");
+  const cfgPath=flagValue(argv,"--config");
+  const positionals=[];
+  for(let i=0;i<argv.length;i++){
+    if(VALUE_FLAGS.has(argv[i])){
+      if(i+1>=argv.length)throw Error(argv[i]+" requires a value");
+      i++;
+      continue;
+    }
+    if(BOOL_FLAGS.has(argv[i]))continue;
+    if(argv[i].startsWith("--"))throw Error(USAGE);
+    positionals.push(argv[i]);
+  }
+  const [command,file,key]=positionals;
 
   if(command==="result"||command==="wait"){
     if(!file)throw Error(USAGE);
     if(command==="result"){
       console.log(JSON.stringify(formatRunOutput(show(file),{full,attempt,chain})));
     }else{
-      const minutes=parseTimeoutMinutes(argv,2);
+      const minutes=parseTimeoutMinutes(argv,positionals[2]);
       waitLoop(file,{minutes,full,attempt,chain});
     }
   }else if(command==="plan"||command==="input"||command==="run"){
-    if(!file||(command==="run"&&(!key||key.startsWith("--"))))throw Error(USAGE);
+    if(!file||(command==="run"&&!key))throw Error(USAGE);
     const read=p=>JSON.parse(readFileSync(p,"utf8"));
-    const config=read(process.env.MRK_CONFIG??join(root,"config.json")),request=read(file);
+    const config=read(cfgPath??process.env.MRK_CONFIG??join(root,"config.json")),request=read(file);
     const plan=makePlan(config,request);
     if(!plan.stages.length||(request.mode==="optimize"&&!plan.optimizer))throw Error("No eligible target");
     if(command==="plan")console.log(JSON.stringify(plan,null,2));
     else if(command==="input")console.log(JSON.stringify({config,request}));
     else if(argv.includes("--wait")){
-      const minutes=parseTimeoutMinutes(argv,-1);
+      const minutes=parseTimeoutMinutes(argv,undefined);
       const started=JSON.parse(t3(["workflow","start","t3-mrk","--input",safeJsonArg({config,request}),"--key",key,"--json"]));
       const runId=started?.run?.runId??started?.runId??started?.id;
       if(!runId)throw Error("workflow start did not return a runId");

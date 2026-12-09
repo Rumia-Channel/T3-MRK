@@ -20,12 +20,14 @@ const read=p=>readFileSync(join(root,p),"utf8");
 
 const targets=[{path:join(dir,"t3-mrk.ts"),data:read("src/core.mjs")+"\n"+read("src/workflow.ts"),kind:"workflow"}];
 for(const skill of skillDirs){
-  for(const name of ["t3-mrk","t3-mrk-ex"]){
+  for(const name of ["t3-mrk","t3-mrk-ex","t3-mrk-cheap","t3-mrk-cheap-ex"]){
     targets.push({path:join(skill,name,"SKILL.md"),data:read("skills/"+name+"/SKILL.md").replaceAll("MRK_ROOT_PLACEHOLDER",()=>root),kind:"skill"});
   }
 }
-const config=join(root,"config.json");
-if(!existsSync(config))targets.push({path:config,data:read("config.example.json"),kind:"config"});
+for(const [cfg,example] of [["config.json","config.example.json"],["config.cheap.json","config.cheap.example.json"]]){
+  const p=join(root,cfg);
+  if(!existsSync(p))targets.push({path:p,data:read(example),kind:"config"});
+}
 
 const stamp=new Date().toISOString().replace(/[-:]/g,"").replace(/\.\d+Z$/,"Z");
 const versionOf=data=>{const m=/version:\s*(\d+)/.exec(data);return m?Number(m[1]):null;};

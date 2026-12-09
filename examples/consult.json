@@ -4,5 +4,6 @@
   "project": "REPLACE_PROJECT_ID",
   "task": "Critique the design and identify alternatives",
   "context": "Non-secret design context",
-  "authorized": false
+  "authorized": false,
+  "sharedCheckout": false
 }

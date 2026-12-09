@@ -4,7 +4,7 @@
   "project": "REPLACE_PROJECT_ID",
   "task": "Optimize the bounded subsystem according to the global architectural contract",
   "acceptance": "All module and regression tests pass; cross-module public interface remains intact; concrete command and diff evidence reported",
-  "context": "Global architecture boundaries, invariants, and non-secret constraints from Gemini 4 Carbon",
+  "context": "Global architecture boundaries, invariants, and non-secret constraints from the global coordinator",
   "authorized": false,
   "sharedCheckout": false
 }
