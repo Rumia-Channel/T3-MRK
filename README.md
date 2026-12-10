@@ -4,8 +4,8 @@ OMP-MRK の役割分離と段階昇格を T3 Code のネイティブ Workflows �
 
 - **`t3-mrk`（標準 2階層）**: Antigravity / Neon を親スレッド（司令塔＋高度な文章作成）とし、DeepSeek Harness / DeepSeek (`flash`) を初段実装・調査、OMP / SWE-2.1 (`swe`) を高度な実装・戦略相談・要約、OMP / Codex (`sol` / `astra`) を高難度実装と相談、Antigravity / Hydrogen (`hydrogen`) を一般文書作成に使う（`config.json`）。
 - **`t3-mrk-ex`（拡張 3階層 — Carbon 全体設計 ＋ Neon 局所最適化）**: **Gemini 4 Carbon (`carbon`) を親スレッド（全体設計・モジュール境界定義・最終統合判断）** とし、**Antigravity / Neon (`neon`) を部下（`flash` → `swe` → `sol` → `astra`）も率いる局所最適化リーダー（`mode: "optimize"`）** として稼働させる 3階層構成（`config.json`）。
-- **`t3-mrk-cheap`（廉価 2階層 — GLM-5.3 Max 親）**: **GLM-5.3 Max** を親スレッドとし、通常経路を **DeepSeek Flash Max [DSH]・GLM-5.3 Max [DSH / OMP]・独立ルートの SWE-2.1 Max [OMP]** の3モデル（すべて推論強度 Max 固定）で完結させる廉価構成（`config.cheap.json`）。定額契約内の処理量を最大化し、通常経路で Google AI Pro / ChatGPT Plus を一切消費しない。
-- **`t3-mrk-cheap-ex`（廉価・選択的 3階層 — GLM-5.3 Max 全体統括 ＋ 選択的 GLM-5.3 Max 局所最適化）**: **GLM-5.3 Max** を全体統括とし、独立した単純タスクは親から直接委譲（2階層）しつつ、相互依存タスク・局所設計・統合調整・長期探索など **コンテキスト分離の利益が見込めるサブシステムのみ GLM-5.3 Max の局所最適化リーダー（`mode: "optimize"`）を配置**する選択的 3階層構成（`config.cheap.json`）。
+- **`t3-mrk-cheap`（廉価 2階層 — SWE-2.1 Max / DeepSeek Flash Max 選択式親）**: **SWE-2.1 Max (`swe`) または DeepSeek Flash Max (`flash`)** のどちらでも親スレッド（司令塔）に選択でき、通常実装・調査・大量並列を単段の **DeepSeek Flash Max [DSH]**、難所・精密実装を独立ルートの **SWE-2.1 Max [OMP]**、**GLM-5.3 Max [DSH]** を単発の戦略助言（`consult` アドバイザー）専用に限定した `SWE2 + DeepSeek` 基本構成（`config.cheap.json`）。定額枠内の処理量と速度を最大化し、通常経路で Google AI Pro / ChatGPT Plus を一切消費しない。
+- **`t3-mrk-cheap-ex`（廉価・選択的 3階層 — SWE-2.1 / DeepSeek 全体統括 ＋ 選択的 DeepSeek→DeepSeek 局所最適化）**: **SWE-2.1 Max または DeepSeek Flash Max** のいずれかを全体統括とし、独立した単純タスクは親から直接委譲（2階層）しつつ、相互依存タスク・局所設計・統合調整・長期探索など **コンテキスト分離の利益が見込めるサブシステムのみ DeepSeek Flash Max の局所最適化リーダーが並列 DeepSeek Flash Max 部下を率いる構成（`mode: "optimize"`, `flash` → `flash`）を配置**し、GLM-5.3 Max は `consult` アドバイザー専用に留める選択的 3階層構成（`config.cheap.json`）。
 
 これらは論理的な役割であり、実測性能順位ではない。
 
@@ -54,31 +54,31 @@ T3 の `orchestrator_capabilities` とモデル選択画面で実際の Provider
 | consult / extreme | astra (1回、実装なし) |
 | consult / architect | carbon (1回、非Carbon親から全体設計を仰ぐ場合) |
 
-## CHEAP / CHEAP-EX プロファイル（`config.cheap.json`）
+## CHEAP / CHEAP-EX プロファイル（`config.cheap.json` — `SWE-2.1 + DeepSeek` 基本構成）
 
-研究および中〜大規模コーディングにおいて品質を維持しつつ定額枠内の処理可能量を最大化し、Google AI Pro / ChatGPT Plus への依存を削減する Phase 1 構成。`config.cheap.example.json` には T3 Code のモデルカタログで確認済みの標準インスタンスID・モデルID・推論強度 **Max 固定オプション** が設定されている（独自インスタンス名を使う環境では T3 のモデルカタログに合わせて調整すること）:
+研究および中〜大規模コーディングにおいて速度と定額枠効率を両立し、Google AI Pro / ChatGPT Plus への依存を削減する **SWE-2.1 Max ＋ DeepSeek Flash Max** 中心の Phase 1 構成。多ターン実行ループで高コスト・低速になりやすい **GLM-5.3 Max** はオーケストレーター・局所最適化（`optimizer`）・実装/文書/レビューの各ワーカーから外し、1ターンの戦略助言（`consult` アドバイザー）専用に限定する。`config.cheap.example.json` には T3 Code のモデルカタログで確認済みの標準インスタンスID・モデルID・推論強度 **Max 固定オプション** が設定されている（独自インスタンス名を使う環境では T3 のモデルカタログに合わせて調整すること）:
 
 | 論理ID | モデル | Provider `instanceId` | カタログ `model` | 推論強度 Max `options` | `family` |
 |---|---|---|---|---|---|
-| `glm` | GLM-5.3 Max [DSH] | `acpRegistry_deepseek_harness` | `["mistral-vibe","zai-glm-5-3"]` | `reasoning_effort: "max"` | `glm` |
-| `glm_omp` | GLM-5.3 Max [OMP] | `acpRegistry_oh_my_pi` | `mistral/zai-glm-5-3` | `thinking: "max"` | `glm` |
 | `flash` | DeepSeek Flash Max [DSH] | `acpRegistry_deepseek_harness` | `["mistral-vibe","deepseek-v4-1-flash-1017"]` | `reasoning_effort: "max"` | `deepseek` |
 | `swe` | SWE-2.1 Max [OMP] | `acpRegistry_oh_my_pi` | `devin/swe-2-1` | `thinking: "max"` | `devin` |
+| `glm` | GLM-5.3 Max [DSH]（`consult` 専用） | `acpRegistry_deepseek_harness` | `["mistral-vibe","zai-glm-5-3"]` | `reasoning_effort: "max"` | `glm` |
 
-### CHEAP ルーティングと SWE 分離
+### CHEAP ルーティング・SWE 分離・GLM アドバイザー限定
 
 | 用途 | Mode / route (または profile) | 実行対象 |
 |---|---|---|
-| 探索・定型処理・通常実装・テスト量産・大量並列 | `execute` / `routine`（単段固定は `flash`） | `flash` → `glm` [DSH]（**SWE 自動昇格なし**） |
-| 選択的3階層・サブシステム局所最適化（CHEAP-EX） | `optimize` / `routine`（既定） | **`glm`** (計画) → [並列: `flash` → `glm`] → **`glm`** (統合・最適化) |
-| 研究・分析・設計・統合 | `execute` / `glm`（調査は `readOnly: true`）、または `consult` / `standard` | `glm` [DSH] |
-| 精密実装・高難度デバッグ・LSP/DAP 重視実装 | `execute` / `swe`（`complex` も同値） | `swe` [OMP]（独立ルート・単段） |
-| SWE 満枠時の OMP ツール（LSP/DAP）利用代替 | `execute` / `glm-omp` | `glm_omp` [OMP] |
-| 文書作成 | `docs` / `docs` または `docs-advanced` | `flash` → `glm` / `glm` [DSH] |
-| 通常クロス系統レビュー | `review`（既定 `routes.review`） | `glm` → `flash` → `swe` のうち `implementerFamily` と異なる先頭1モデル |
+| 親スレッド（2階層司令塔 / 3階層全体統括） | `t3-mrk-cheap` / `t3-mrk-cheap-ex` | **`swe`（SWE-2.1 Max）または `flash`（DeepSeek Flash Max）** のいずれも選択可（`coordinator` / `architect`: `"swe/flash"`） |
+| 探索・調査・定型処理・通常実装・テスト量産・大量並列 | `execute` / `routine`（または `flash`、調査は `readOnly: true`） | `flash` [DSH]（単段固定・**SWE / GLM 自動昇格なし**） |
+| 選択的3階層・サブシステム局所最適化（CHEAP-EX） | `optimize` / `routine`（既定） | **`flash`** (計画) → [並列: `flash`] → **`flash`** (統合・最適化)（**DeepSeek の下に DeepSeek**・GLM / SWE 不使用） |
+| 精密実装・高難度デバッグ・`flash` 後救済・LSP/DAP 重視実装 | `execute` / `swe`（`complex` も同値） | `swe` [OMP]（独立ルート・単段） |
+| 文書作成 | `docs` / `docs` または `docs-advanced` | `flash` [DSH] / `swe` [OMP]（`docs-advanced` は SWE 枠制約に従う） |
+| 戦略助言（**GLM の唯一の用途**） | `consult` / `standard`（または `glm`、SWE 助言は `swe`） | `glm` [DSH]（単発助言のみ・ファイル読取/コマンド/編集なし） |
+| 通常クロス系統レビュー | `review`（既定 `routes.review`） | `flash` ⇄ `swe` の相互レビュー（`devin` 実装 → `flash`、`deepseek` 実装 → `swe`、**GLM 不使用**） |
 
-- **大量並列と SWE の分離**: `routine` / `flash` ルートには `swe` を含めないため、並列 `subtasks` から SWE への自動昇格は発生しない。
-- **SWE の運用上限と優先順位（Phase 1 制約）**: SWE-2.1 Max は **全体で 1〜2並列** を暫定的な運用上限とする。優先順位は **(1) プロジェクトを阻害する重大な問題 → (2) 高難度実装・デバッグ → (3) LSP/DAP の効果が大きい作業 → (4) 空き枠時に Mistral 消費を削減できる通常実装**。満枠時は緊急性と必要ツールに応じて **待機・OMP GLM (`glm-omp`)・DSH (`glm` / `routine`)** から選択する。*Phase 1 では親・操作者による手動管理とし、複数の親や外部セッションを横断した上限保証は行わない。*
+- **GLM のアドバイザー限定**: `glm` は `routes` に一切含めず `advisors`（`consult`）専用とすることで、`execute` / `optimize` / `docs` / `review` の多ターンエージェントループで GLM が消費・遅延するのを構造的に防ぐ。
+- **大量並列と SWE の分離**: `routine` / `flash` ルートは `flash` 単段のため、並列 `subtasks`（および `optimize` の部下）から SWE への自動昇格は発生しない。
+- **SWE の運用上限と優先順位（Phase 1 制約）**: SWE-2.1 Max は **全体で 1〜2並列** を暫定的な運用上限とする。優先順位は **(1) プロジェクトを阻害する重大な問題 → (2) 高難度実装・デバッグ → (3) LSP/DAP の効果が大きい作業 → (4) 空き枠時の精密実装または `deepseek` 実装のレビュー**。満枠時は緊急性と必要ツールに応じて **待機** または **DSH DeepSeek（`routine` / `optimize` による分割実行、必要に応じ事前に `consult` / `standard` で `glm` に1ターン方針相談）** から選択する。*Phase 1 では親・操作者による手動管理とし、複数の親や外部セッションを横断した上限保証は行わない。*
 
 ### 非常設ゲート（通常不使用・既定 0〜1回）
 
@@ -96,12 +96,12 @@ T3 の `orchestrator_capabilities` とモデル選択画面で実際の Provider
 ### コンテキスト管理（Reporter 無効化）と DEGRADED 運用
 
 - **Reporter 無効化**: `config.cheap.json` では `"reporter": null` により要約専用 LLM 呼び出しを無効化し、`mrk.mjs` の既存 compact 出力（`attemptBriefs` / `chains` / `leadPlan`）を利用する。ワーカー報告には必要に応じて **要約・ファイルパスと行番号・原典への参照・関連 Diff・実際のテスト結果・未解決事項** を含めさせ、上位モデルは `node bin/mrk.mjs result <run-id> --attempt <n>`（`-1` で最新）や `--chain <n>` で必要箇所の原文を確認する。
-- **DEGRADED（Mistral 枠枯渇時）**: Mistral 枠が枯渇した場合は Workflow / サブエージェントを原則停止し、**SWE-2.1 Max 単独運用へ手動で切り替える**。切り替え時は **現在の目的・設計・完了済み作業・未完了作業・変更ファイル・検証結果・未解決事項** の7項目を引き継ぐ。
+- **DEGRADED（Mistral 枠枯渇時）**: Mistral 枠が枯渇した場合は `flash` / `glm` の Workflow / サブエージェントを原則停止し、親が `flash` の場合は **SWE-2.1 Max 単独運用へ手動で切り替える**（親が既に `swe` の場合はそのままサブエージェントなしの単独運用へ移行する）。切り替え時は **現在の目的・設計・完了済み作業・未完了作業・変更ファイル・検証結果・未解決事項** の7項目を引き継ぐ。
 - **Phase 1 対象外（Phase 2 検討事項）**: `quotaGroup` のグローバルスケジューラー、優先度付き自動実行キュー、動的クォータ推定、自動縮退・自動再開、サブタスク単位の構造化動的ルーティング、自動的な最終局所最適化省略、複雑な新規監査機構は Phase 1 では実装しない（実測で必要性が確認された場合のみ Phase 2 で検討）。
 
 ### 3階層 `optimize` モード（T3-MRK-EX / CHEAP-EX）
 
-全体統括（EX では `carbon`、CHEAP-EX では `glm`）が全体設計・モジュール境界を定義したあと、コンテキスト分離が有効な対象サブシステムを `mode: "optimize"` で局所最適化リーダー（`optimizer`: EX では `neon`、CHEAP-EX では `glm`）に委任する 3フェーズパイプライン:
+全体統括（EX では `carbon`、CHEAP-EX では `swe` または `flash`）が全体設計・モジュール境界を定義したあと、コンテキスト分離が有効な対象サブシステムを `mode: "optimize"` で局所最適化リーダー（`optimizer`: EX では `neon`、CHEAP-EX では `flash`）に委任する 3フェーズパイプライン:
 
 1. **Phase 1 — `lead-plan`（局所計画・サブタスク分解）**: `optimizer` が対象領域を読み取り調査し、`localPlan` と互いに衝突しない並列 `subtasks` を策定する。単一密結合箇所で分割不要と判断した場合は `status: "direct"` で Phase 2 を省略して直接 Phase 3 に進む。request に最初から `"subtasks"` を指定した場合は Phase 1 をスキップする。
 2. **Phase 2 — 部下ワーカー並列実行**: 各サブタスクが `route`（省略時は `"routine"`）に沿って並列実行される。`localPlan` が自動で各部下の文脈に注入される。

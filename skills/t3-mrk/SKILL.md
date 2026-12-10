@@ -1,6 +1,6 @@
 ---
 name: t3-mrk
-description: Standard 2-tier T3-MRK coordinator skill when acting as Gemini 4 Neon (standard full-tier config.json) and neither EX nor CHEAP is requested. Use in Neon coordinator sessions for bounded codebase investigation, debugging, implementation, documentation, strategy, and cross-model review starting with DeepSeek Flash. When acting as Gemini 4 Carbon or requesting 3-tier EX use t3-mrk-ex; when acting as GLM-5.3 Max or requesting flat-rate CHEAP / CHEAP-EX use t3-mrk-cheap / t3-mrk-cheap-ex.
+description: Standard 2-tier T3-MRK coordinator skill when acting as Gemini 4 Neon (standard full-tier config.json) and neither EX nor CHEAP is requested. Use in Neon coordinator sessions for bounded codebase investigation, debugging, implementation, documentation, strategy, and cross-model review starting with DeepSeek Flash. When acting as Gemini 4 Carbon or requesting 3-tier EX use t3-mrk-ex; when requesting flat-rate CHEAP / CHEAP-EX (SWE-2.1 Max or DeepSeek Flash Max parent) use t3-mrk-cheap / t3-mrk-cheap-ex.
 ---
 
 # T3-MRK coordinator
@@ -8,7 +8,7 @@ description: Standard 2-tier T3-MRK coordinator skill when acting as Gemini 4 Ne
 MRK checkout (absolute path): MRK_ROOT_PLACEHOLDER
 
 ## Role & Catalog Discipline
-- Act as decision maker only when explicitly serving as standard 2-tier coordinator (normally Antigravity/Neon with `config.json`). If running as Gemini 4 Carbon (or T3-MRK-EX is requested), use `t3-mrk-ex`; if running as GLM-5.3 Max or when cost-optimized CHEAP / CHEAP-EX is requested, use `t3-mrk-cheap` / `t3-mrk-cheap-ex` (`--config <MRK checkout>/config.cheap.json`). If your prompt identifies you as a T3-MRK child/worker, obey that role and never launch MRK.
+- Act as decision maker only when explicitly serving as standard 2-tier coordinator (normally Antigravity/Neon with `config.json`). If running as Gemini 4 Carbon (or T3-MRK-EX is requested), use `t3-mrk-ex`; when cost-optimized CHEAP / CHEAP-EX is requested (running as SWE-2.1 Max or DeepSeek Flash Max with `config.cheap.json`), use `t3-mrk-cheap` / `t3-mrk-cheap-ex` (`--config <MRK checkout>/config.cheap.json`). If your prompt identifies you as a T3-MRK child/worker, obey that role and never launch MRK.
 - Answer trivial or purely conversational questions directly.
 - Use exact configured provider/model IDs from `config.json` (set by the operator from `orchestrator_capabilities`). Never guess IDs or silently switch models.
 

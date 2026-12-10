@@ -240,57 +240,68 @@ test("handoff",()=>assert.match(buildBrief(req,plan().stages[0],{summary:"previo
 
 const cheap=JSON.parse(readFileSync(new URL("../config.cheap.example.json",import.meta.url),"utf8"));
 const cheapPlan=(r={},cfg=cheap)=>makePlan(cfg,{...req,...r});
-test("cheap profile disables reporter, fixes Max options, separates SWE from bulk routine, and avoids Google/OpenAI on normal paths",()=>{
+test("cheap profile disables reporter, fixes Max options, runs SWE2+DeepSeek with single-stage flash routine and flash->flash optimize, restricts GLM to consult advisor, and avoids Google/OpenAI on normal paths",()=>{
+  assert.equal(Object.hasOwn(cheap.models,"glm_omp"),false);
+  for(const [routeName,ids] of Object.entries(cheap.routes)){
+    assert.equal(ids.includes("glm"),false,"glm must not appear in routes."+routeName);
+  }
+
   const routinePlan=cheapPlan({route:"routine",subtasks:["part a","part b"]});
   assert.equal(routinePlan.reporter,null);
-  assert.deepEqual(routinePlan.stages.map(s=>s.id),["flash","glm"]);
-  assert.equal(routinePlan.stages.some(s=>s.id==="swe"),false);
+  assert.deepEqual(routinePlan.stages.map(s=>s.id),["flash"]);
   assert.deepEqual(routinePlan.stages[0].model.options,[{id:"reasoning_effort",value:"max"}]);
-  assert.deepEqual(routinePlan.stages[1].model.options,[{id:"reasoning_effort",value:"max"}]);
 
   const swePlan=cheapPlan({route:"swe"});
   assert.deepEqual(swePlan.stages.map(s=>s.id),["swe"]);
   assert.deepEqual(swePlan.stages[0].model.options,[{id:"thinking",value:"max"}]);
+  assert.deepEqual(cheapPlan({route:"complex"}).stages.map(s=>s.id),["swe"]);
 
-  const glmOmpPlan=cheapPlan({route:"glm-omp"});
-  assert.deepEqual(glmOmpPlan.stages.map(s=>s.id),["glm_omp"]);
-  assert.deepEqual(glmOmpPlan.stages[0].model.options,[{id:"thinking",value:"max"}]);
+  assert.throws(()=>cheapPlan({route:"glm"}));
+  assert.throws(()=>cheapPlan({route:"glm-omp"}));
 
   const optPlan=cheapPlan({mode:"optimize",route:undefined});
-  assert.equal(optPlan.optimizer.id,"glm");
-  assert.equal(optPlan.architect,"glm");
+  assert.equal(optPlan.optimizer.id,"flash");
+  assert.equal(optPlan.architect,"swe/flash");
   assert.deepEqual(optPlan.optimizer.model.options,[{id:"reasoning_effort",value:"max"}]);
-  assert.deepEqual(optPlan.stages.map(s=>s.id),["flash","glm"]);
+  assert.deepEqual(optPlan.stages.map(s=>s.id),["flash"]);
   const cheapLeadBrief=buildLeadPlanBrief({...req,mode:"optimize"},optPlan.optimizer,optPlan.maxParallel,{architect:optPlan.architect,stages:optPlan.stages});
-  assert.match(cheapLeadBrief,/Global Architect \(glm\)/);
-  assert.match(cheapLeadBrief,/subordinate workers \(flash -> glm\)/);
-  assert.doesNotMatch(cheapLeadBrief,/\b(carbon|neon|sol|astra|swe)\b/i);
+  assert.match(cheapLeadBrief,/Global Architect \(swe\/flash\)/);
+  assert.match(cheapLeadBrief,/subordinate workers \(flash\)/);
+  assert.doesNotMatch(cheapLeadBrief,/\b(carbon|neon|sol|astra|glm)\b/i);
+
+  assert.deepEqual(cheapPlan({mode:"consult",profile:"standard"}).stages.map(s=>s.id),["glm"]);
+  assert.deepEqual(cheapPlan({mode:"consult",profile:"glm"}).stages.map(s=>s.id),["glm"]);
+  assert.deepEqual(cheapPlan({mode:"consult",profile:"swe"}).stages.map(s=>s.id),["swe"]);
+  assert.deepEqual(cheapPlan({mode:"consult",profile:"flash"}).stages.map(s=>s.id),["flash"]);
 
   const noGates={...cheap,disabled:["neon","carbon","sol","astra"]};
   for(const normalReq of [
     {mode:"execute",route:"routine"},
     {mode:"execute",route:"flash"},
-    {mode:"execute",route:"glm",readOnly:true},
-    {mode:"execute",route:"glm-omp"},
     {mode:"execute",route:"swe"},
     {mode:"execute",route:"complex"},
     {mode:"optimize",route:undefined},
     {mode:"docs",route:"docs"},
     {mode:"docs",route:"docs-advanced"},
     {mode:"consult",profile:"standard"},
+    {mode:"consult",profile:"glm"},
     {mode:"consult",profile:"swe"},
+    {mode:"consult",profile:"flash"},
     {mode:"review",implementerFamily:"deepseek"},
-    {mode:"review",implementerFamily:"glm"},
     {mode:"review",implementerFamily:"devin"}
   ]){
     const p=cheapPlan(normalReq,noGates);
     assert.ok(p.stages.length>=1,"expected stages for "+JSON.stringify(normalReq));
-    for(const st of p.stages)assert.ok(!["gemini","openai"].includes(st.family),"unexpected gate family "+st.family);
-    if(normalReq.mode==="optimize")assert.equal(p.optimizer.family,"glm");
+    for(const st of p.stages){
+      assert.ok(!["gemini","openai"].includes(st.family),"unexpected gate family "+st.family);
+      if(normalReq.mode!=="consult")assert.notEqual(st.family,"glm","glm must be advisor-only, got in "+JSON.stringify(normalReq));
+    }
+    if(normalReq.mode==="optimize")assert.equal(p.optimizer.family,"deepseek");
   }
-  assert.equal(cheapPlan({mode:"review",implementerFamily:"glm"}).stages[0].id,"flash");
-  assert.equal(cheapPlan({mode:"review",implementerFamily:"deepseek"}).stages[0].id,"glm");
-  assert.equal(cheapPlan({mode:"review",implementerFamily:"devin"}).stages[0].id,"glm");
+  assert.equal(cheapPlan({mode:"docs",route:"docs"}).stages[0].id,"flash");
+  assert.equal(cheapPlan({mode:"docs",route:"docs-advanced"}).stages[0].id,"swe");
+  assert.equal(cheapPlan({mode:"review",implementerFamily:"devin"}).stages[0].id,"flash");
+  assert.equal(cheapPlan({mode:"review",implementerFamily:"deepseek"}).stages[0].id,"swe");
 });
 test("cheap non-permanent gates preserve consult vs review semantics and lineage checks",()=>{
   assert.deepEqual(cheapPlan({mode:"consult",profile:"gate-planning"}).stages.map(s=>s.id),["neon"]);
@@ -301,10 +312,10 @@ test("cheap non-permanent gates preserve consult vs review semantics and lineage
   assert.deepEqual(cheapPlan({mode:"consult",profile:"extreme"}).stages.map(s=>s.id),["astra"]);
   assert.deepEqual(cheapPlan({mode:"execute",route:"gate-extreme"}).stages.map(s=>s.id),["astra"]);
 
-  const gateRev=cheapPlan({mode:"review",profile:"gate-review",implementerFamily:"glm"});
+  const gateRev=cheapPlan({mode:"review",profile:"gate-review",implementerFamily:"deepseek"});
   assert.deepEqual(gateRev.stages.map(s=>s.id),["neon"]);
   assert.deepEqual(gateRev.skipped,[{id:"sol",reason:"single stage mode"}]);
   const gateRevSkipGemini=cheapPlan({mode:"review",profile:"gate-review",implementerFamily:"gemini"});
   assert.deepEqual(gateRevSkipGemini.stages.map(s=>s.id),["sol"]);
-  assert.throws(()=>cheapPlan({mode:"review",profile:"missing-gate",implementerFamily:"glm"}));
+  assert.throws(()=>cheapPlan({mode:"review",profile:"missing-gate",implementerFamily:"deepseek"}));
 });

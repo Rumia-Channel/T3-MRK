@@ -3,34 +3,12 @@
   "enabled": true,
   "maxAttempts": 2,
   "maxParallel": 8,
-  "coordinator": "glm",
-  "architect": "glm",
-  "optimizer": "glm",
+  "coordinator": "swe/flash",
+  "architect": "swe/flash",
+  "optimizer": "flash",
   "reporter": null,
   "disabled": [],
   "models": {
-    "glm": {
-      "instanceId": "acpRegistry_deepseek_harness",
-      "model": "[\"mistral-vibe\",\"zai-glm-5-3\"]",
-      "family": "glm",
-      "options": [
-        {
-          "id": "reasoning_effort",
-          "value": "max"
-        }
-      ]
-    },
-    "glm_omp": {
-      "instanceId": "acpRegistry_oh_my_pi",
-      "model": "mistral/zai-glm-5-3",
-      "family": "glm",
-      "options": [
-        {
-          "id": "thinking",
-          "value": "max"
-        }
-      ]
-    },
     "flash": {
       "instanceId": "acpRegistry_deepseek_harness",
       "model": "[\"mistral-vibe\",\"deepseek-v4-1-flash-1017\"]",
@@ -49,6 +27,17 @@
       "options": [
         {
           "id": "thinking",
+          "value": "max"
+        }
+      ]
+    },
+    "glm": {
+      "instanceId": "acpRegistry_deepseek_harness",
+      "model": "[\"mistral-vibe\",\"zai-glm-5-3\"]",
+      "family": "glm",
+      "options": [
+        {
+          "id": "reasoning_effort",
           "value": "max"
         }
       ]
@@ -76,17 +65,10 @@
   },
   "routes": {
     "routine": [
-      "flash",
-      "glm"
+      "flash"
     ],
     "flash": [
       "flash"
-    ],
-    "glm": [
-      "glm"
-    ],
-    "glm-omp": [
-      "glm_omp"
     ],
     "swe": [
       "swe"
@@ -95,14 +77,12 @@
       "swe"
     ],
     "docs": [
-      "flash",
-      "glm"
+      "flash"
     ],
     "docs-advanced": [
-      "glm"
+      "swe"
     ],
     "review": [
-      "glm",
       "flash",
       "swe"
     ],
@@ -131,7 +111,9 @@
   },
   "advisors": {
     "standard": "glm",
+    "glm": "glm",
     "swe": "swe",
+    "flash": "flash",
     "gate-planning": "neon",
     "gate-research": "sol",
     "architect": "carbon",
