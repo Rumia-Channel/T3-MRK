@@ -59,7 +59,7 @@
     },
     "astra": {
       "instanceId": "acpRegistry_oh_my_pi",
-      "model": "openai-codex/gpt-6.2-astra",
+      "model": "openai-codex/gpt-6.3-astra",
       "family": "openai"
     }
   },
